@@ -1,0 +1,2402 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نظام الإدارة والتقييم السريري للعلاج الطبيعي والتأهيل — V11 المدقّق</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Cairo', 'system-ui', 'sans-serif'] },
+          colors: {
+            navy: { DEFAULT: '#0F2942', dark: '#091A2B', light: '#1B3F63' },
+            tealmed: { DEFAULT: '#0D9488', light: '#14B8A6', soft: '#E6FFFA' }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Cairo', system-ui, sans-serif; background: #F4F7FA; color: #0F2942; overflow-x: hidden; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .body-svg-wrapper svg { user-select: none; touch-action: none; }
+    .body-skin { fill: #F1F5F9; stroke: #475569; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+    .body-detail { fill: none; stroke: #94A3B8; stroke-width: 0.9; pointer-events: none; }
+    .body-spine { fill: none; stroke: #94A3B8; stroke-width: 1.2; stroke-dasharray: 3 3; pointer-events: none; }
+    input[type="range"].rom-slider { -webkit-appearance: none; appearance: none; height: 8px; border-radius: 999px; background: #CBD5E1; outline: none; }
+    input[type="range"].rom-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #0D9488; border: 2px solid #FFF; cursor: pointer; }
+    @media print {
+      body { background: #FFF !important; font-size: 11px !important; }
+      .no-print { display: none !important; }
+      .print-break-avoid { break-inside: avoid; page-break-inside: avoid; }
+      #report-container { box-shadow: none !important; border: none !important; padding: 0 !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast -->
+  <div id="toast" class="no-print fixed bottom-5 left-5 z-50 hidden items-center gap-2 bg-navy text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-bold border border-white/15">
+    <span>✓</span><span id="toast-msg"></span>
+  </div>
+
+  <!-- Doctors Management Modal (Soft-Delete Preserving 100% Patient History) -->
+  <div id="doctors-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/65 p-4" onclick="closeModal('doctors-modal')">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto text-xs" onclick="event.stopPropagation()">
+      <div class="flex justify-between items-center border-b pb-2.5">
+        <div>
+          <h3 class="text-base font-extrabold text-navy">👨‍⚕️ إدارة الأطباء والأخصائيين (حفظ كامل لتاريخ المرضى)</h3>
+          <p class="text-[11px] text-slate-500">حذف الطبيب يؤرشفه فقط (Soft-Delete) وتبقى 100% من ملفات مرضاه وجلساته وتقاريره محفوظة في النظام.</p>
+        </div>
+        <button onclick="closeModal('doctors-modal')" class="w-8 h-8 rounded-lg bg-slate-100 font-bold">✕</button>
+      </div>
+      <div class="bg-slate-50 border rounded-xl p-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <input id="doc-add-name" type="text" placeholder="اسم الطبيب / الأخصائي..." class="rounded-lg border p-2 bg-white font-bold" />
+        <input id="doc-add-spec" type="text" placeholder="التخصص (عمود فقري، رياضة...)" class="rounded-lg border p-2 bg-white" />
+        <button onclick="addDoctor()" class="rounded-lg bg-tealmed hover:bg-tealmed-light text-white font-extrabold py-2">+ إضافة طبيب</button>
+      </div>
+      <div id="doctors-manage-list" class="space-y-2"></div>
+    </div>
+  </div>
+
+  <!-- New Patient Modal -->
+  <div id="new-pt-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/65 p-4" onclick="closeModal('new-pt-modal')">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-3 text-xs" onclick="event.stopPropagation()">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="text-base font-extrabold text-navy">➕ فتح ملف مريض جديد (New Patient File)</h3>
+        <button onclick="closeModal('new-pt-modal')" class="w-8 h-8 rounded-lg bg-slate-100 font-bold">✕</button>
+      </div>
+      <div id="np-err" class="hidden bg-red-50 border border-red-300 text-red-700 rounded-xl p-2 font-bold"></div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div><label class="block font-bold mb-1">رقم الملف الفريد (File ID)</label><input id="np-id" type="text" class="w-full rounded-xl border p-2 font-mono font-bold bg-slate-50" /></div>
+        <div><label class="block font-bold mb-1">الاسم الكامل (Full Name) *</label><input id="np-name" type="text" class="w-full rounded-xl border p-2 font-bold" /></div>
+        <div><label class="block font-bold mb-1">رقم الجوال (Phone)</label><input id="np-phone" type="tel" class="w-full rounded-xl border p-2 font-mono" /></div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <div><label class="block font-bold mb-1">العمر</label><input id="np-age" type="number" min="1" max="120" class="w-full rounded-xl border p-2" /></div>
+          <div><label class="block font-bold mb-1">الجنس</label><select id="np-gender" class="w-full rounded-xl border p-2 bg-white font-bold"><option>ذكر</option><option>أنثى</option></select></div>
+        </div>
+        <div class="sm:col-span-2"><label class="block font-bold mb-1">التشخيص / الشكوى (Diagnosis)</label><input id="np-diag" type="text" class="w-full rounded-xl border p-2" /></div>
+        <div class="sm:col-span-2"><label class="block font-bold mb-1">الطبيب المعالج (Clinician)</label><select id="np-doc" class="w-full rounded-xl border p-2 bg-white font-bold"></select></div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2 border-t">
+        <button onclick="closeModal('new-pt-modal')" class="px-4 py-2 rounded-xl border font-bold">إلغاء</button>
+        <button onclick="createNewPatient()" class="px-5 py-2 rounded-xl bg-tealmed text-white font-extrabold">إنشاء وفتح الملف</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Transfer Doctor Modal -->
+  <div id="transfer-doc-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/65 p-4" onclick="closeModal('transfer-doc-modal')">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-3 text-xs" onclick="event.stopPropagation()">
+      <h3 class="text-base font-extrabold text-navy">🔄 نقل متابعة الحالة لطبيب نشط</h3>
+      <p class="text-slate-600">تبقى الجلسات السابقة مسجلة باسم طبيبها الأصلي، وتُسنَد المتابعة والخطط القادمة للطبيب الجديد.</p>
+      <select id="transfer-doc-sel" class="w-full rounded-xl border p-2.5 bg-white font-bold"></select>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeModal('transfer-doc-modal')" class="px-4 py-2 rounded-xl border font-bold">إلغاء</button>
+        <button onclick="confirmTransferDoctor()" class="px-4 py-2 rounded-xl bg-navy text-white font-extrabold">تأكيد النقل</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Backup / Restore Modal -->
+  <div id="backup-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/65 p-4" onclick="closeModal('backup-modal')">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-3 text-xs" onclick="event.stopPropagation()">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="text-base font-extrabold text-navy">💾 النسخ الاحتياطي والاستعادة (JSON Backup)</h3>
+        <button onclick="closeModal('backup-modal')" class="w-8 h-8 rounded-lg bg-slate-100 font-bold">✕</button>
+      </div>
+      <p class="text-slate-600">تُحفظ البيانات محلياً في قاعدة بيانات IndexedDB عالية السعة. يُنصح بأخذ نسخة احتياطية دورية.</p>
+      <div class="grid grid-cols-1 gap-2">
+        <button onclick="exportAllDB()" class="py-2.5 rounded-xl bg-navy text-white font-extrabold">⬇️ تصدير قاعدة بيانات المركز كاملة (JSON)</button>
+        <label class="py-2.5 rounded-xl border-2 border-dashed border-tealmed bg-teal-50 text-navy font-extrabold text-center cursor-pointer">
+          ⬆️ استيراد ملف JSON (دمج مع البيانات الحالية)
+          <input type="file" accept=".json" class="hidden" onchange="importDB(this.files[0]);this.value='';" />
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Trial Publish & Readiness Modal -->
+  <div id="publish-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 p-4" onclick="closeModal('publish-modal')">
+    <div class="bg-white rounded-2xl max-w-xl w-full p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto text-xs" onclick="event.stopPropagation()">
+      <div class="flex justify-between items-center border-b pb-2.5">
+        <div>
+          <h3 class="text-base font-extrabold text-navy">🚀 بوابة النشر التجريبي والمشاركة (Trial Publish)</h3>
+          <p class="text-[11px] text-slate-500">فحص جاهزية النظام تلقائياً + تنزيل نسخة <code class="font-mono font-bold">index.html</code> جاهزة للرفع والمشاركة</p>
+        </div>
+        <button onclick="closeModal('publish-modal')" class="w-8 h-8 rounded-lg bg-slate-100 font-bold">✕</button>
+      </div>
+
+      <div id="pub-status-banner" class="rounded-xl p-3 border font-extrabold bg-slate-50 text-navy">جارٍ فحص جاهزية النظام...</div>
+      <div id="pub-checks-list" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto"></div>
+
+      <div class="bg-sky-50 border border-sky-200 rounded-xl p-3 space-y-1.5 text-navy">
+        <div class="font-extrabold">خطوات النشر التجريبي السريع (خلال 30 ثانية):</div>
+        <ol class="list-decimal pr-5 space-y-1 text-[11px] text-slate-700">
+          <li>اضغط زر <strong>«⬇️ تحميل ملف النشر (index.html)»</strong> أدناه لحفظ نسخة مستقلة تعمل بدون خادم خلفي.</li>
+          <li>ضع الملف داخل مجلد واسحبه إلى <strong>Netlify Drop</strong> (<code>app.netlify.com/drop</code>) أو <strong>GitHub Pages / Vercel</strong> لتحصل على رابط <code>HTTPS</code> آمن.</li>
+          <li>شارك الرابط مع فريقك للتجربة (ويمكنهم الضغط على <strong>«⚡ بيانات تجريبية»</strong> لتجربة كل التبويبات والاستبيانات فوراً).</li>
+        </ol>
+      </div>
+
+      <div class="flex flex-wrap justify-between items-center gap-2 pt-2 border-t">
+        <div class="flex flex-wrap gap-2">
+          <button onclick="downloadPublishHtml()" class="px-4 py-2.5 rounded-xl bg-tealmed hover:bg-tealmed-light text-white font-extrabold shadow">⬇️ تحميل ملف النشر (index.html)</button>
+          <button onclick="exportAllDB()" class="px-3.5 py-2.5 rounded-xl bg-navy text-white font-bold">📦 تصدير بيانات التجربة (JSON)</button>
+        </div>
+        <button onclick="closeModal('publish-modal')" class="px-4 py-2 rounded-xl border font-bold">إغلاق</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Header (Relative so sticky tabs bar below never overlaps or hides tabs on any screen size) -->
+  <header class="no-print bg-navy text-white shadow-md relative z-40">
+    <div class="max-w-[1440px] mx-auto px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <div class="w-9 h-9 rounded-xl bg-tealmed flex items-center justify-center font-extrabold text-sm shrink-0">PT</div>
+        <div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-xs sm:text-sm font-extrabold">نظام الإدارة والتقييم السريري للعلاج الطبيعي</span>
+            <span class="text-[10px] bg-teal-400/20 text-teal-200 border border-teal-400/40 px-1.5 py-0.5 rounded-full font-bold">V11.4 Beta</span>
+          </div>
+          <div class="flex items-center gap-1.5 mt-0.5 text-[11px]">
+            <span class="text-slate-300">الطبيب:</span>
+            <select id="hdr-doc-sel" onchange="setActiveDoctor(this.value)" class="bg-white/10 border border-white/20 rounded-lg px-2 py-0.5 text-white font-bold text-[11px] max-w-[180px]"></select>
+            <button onclick="openDoctorsModal()" class="px-2 py-0.5 rounded-lg bg-white/15 hover:bg-white/25 font-bold text-[10px]">👨‍⚕️ إدارة الأطباء</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Global Quick Search -->
+      <div class="relative flex-1 min-w-[200px] max-w-md">
+        <input id="global-search" type="text" placeholder="🔍 بحث فوري: رقم الملف، الاسم، أو الجوال..." oninput="onGlobalSearch(this.value)" onfocus="onGlobalSearch(this.value)" class="w-full rounded-xl bg-white/10 border border-white/25 px-3 py-1.5 text-xs text-white placeholder-slate-300 focus:bg-white focus:text-navy focus:outline-none" />
+        <div id="global-search-res" class="hidden absolute top-full right-0 left-0 mt-1 bg-white text-navy rounded-xl shadow-2xl border max-h-72 overflow-y-auto z-50"></div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 text-xs">
+        <button onclick="openNewPtModal()" class="px-2.5 py-1.5 rounded-xl bg-tealmed hover:bg-tealmed-light text-white font-extrabold">+ مريض جديد</button>
+        <button onclick="loadDemoData()" class="px-2.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">⚡ بيانات تجريبية</button>
+        <button onclick="openPublishModal()" class="px-2.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold shadow">🚀 نشر تجريبي</button>
+        <button onclick="openModal('backup-modal')" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 font-bold">💾 نسخ</button>
+        <button onclick="switchTab(8);setTimeout(()=>window.print(),250)" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold">🖨️ طباعة</button>
+      </div>
+    </div>
+
+    <!-- Active Patient Context Strip -->
+    <div class="bg-navy-dark border-t border-white/10 px-3 py-1.5 text-[11px] flex flex-wrap items-center justify-between gap-2 max-w-[1440px] mx-auto">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="text-slate-400">المريض:</span>
+        <span id="strip-id" class="font-mono font-extrabold text-teal-300 bg-white/10 px-2 py-0.5 rounded">—</span>
+        <span id="strip-name" class="font-extrabold text-white">—</span>
+        <span class="text-slate-400">| الطبيب:</span>
+        <span id="strip-doc" class="font-bold text-sky-200">—</span>
+        <button onclick="openTransferDocModal()" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] font-bold">🔄 نقل طبيب</button>
+        <span class="text-slate-400">| الحلقة:</span>
+        <select id="strip-ep-sel" onchange="switchEpisode(this.value)" class="bg-white/10 border border-white/20 rounded px-1.5 py-0.5 text-white font-bold text-[11px]"></select>
+        <button onclick="addNewEpisode()" class="px-2 py-0.5 rounded bg-tealmed/80 hover:bg-tealmed text-[10px] font-bold">+ حلقة جديدة</button>
+      </div>
+      <span id="save-status" class="text-emerald-300 font-bold">● محفوظ</span>
+    </div>
+  </header>
+
+  <!-- 9 Fast Navigation Tabs (Statically rendered so tabs are visible immediately at load) -->
+  <nav class="no-print bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+    <div class="max-w-[1440px] mx-auto px-3">
+      <div id="tabs-bar" class="flex overflow-x-auto gap-1 py-2 no-scrollbar">
+        <button id="tb-0" onclick="switchTab(0)" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap bg-navy text-white shadow-sm">1. سجل المرضى</button>
+        <button id="tb-1" onclick="switchTab(1)" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap text-slate-600 hover:bg-slate-100">2. البيانات والألم</button>
+        <button id="tb-2" onclick="switchTab(2)" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap text-slate-600 hover:bg-slate-100">3. العمود الفقري</button>
+        <button id="tb-3" onclick="switchTab(3)" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap text-slate-600 hover:bg-slate-100">4. المفاصل الطرفية</button>
+        <button id="tb-4" onclick="switchTab(4)" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap text-slate-600 hover:bg-slate-100">5. التقييمات التخصصية</button>
+        <button id="tb-5" onclick="switchTab(5)" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap text-slate-600 hover:bg-slate-100">6. الخطة العلاجية</button>
+        <button id="tb-6" onclick="switchTab(6)" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap text-slate-600 hover:bg-slate-100">7. الجلسات والتطور</button>
+        <button id="tb-7" onclick="switchTab(7)" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap text-slate-600 hover:bg-slate-100">8. التحويلات و QA</button>
+        <button id="tb-8" onclick="switchTab(8)" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap text-slate-600 hover:bg-slate-100">9. التقرير الموحد</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main Content -->
+  <main class="max-w-[1440px] mx-auto w-full px-3 sm:px-4 py-5 flex-1">
+
+    <!-- ==================== TAB 1: سجل المرضى ==================== -->
+    <section id="tab-0" class="tab-panel space-y-4 text-xs">
+      <div class="flex flex-wrap justify-between items-center gap-2">
+        <div>
+          <h2 class="text-base sm:text-lg font-extrabold text-navy">1. سجل المرضى وإدارة العيادة (Patient Registry)</h2>
+          <p class="text-slate-500">قاعدة بيانات محلية IndexedDB — وصول فوري برقم الملف دون فقدان تاريخ أي طبيب سابق</p>
+        </div>
+        <div class="flex gap-1.5">
+          <button id="reg-scope-all" onclick="regScope='all';renderRegistry()" class="px-3 py-1.5 rounded-xl font-bold border">كل مرضى العيادة</button>
+          <button id="reg-scope-mine" onclick="regScope='mine';renderRegistry()" class="px-3 py-1.5 rounded-xl font-bold border">مرضاي فقط</button>
+        </div>
+      </div>
+      <div id="reg-kpis" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center"></div>
+      <div class="bg-white rounded-2xl shadow-sm border overflow-hidden">
+        <div class="p-3 border-b bg-slate-50 flex flex-wrap gap-2">
+          <input id="reg-q" type="text" placeholder="بحث بالاسم أو رقم الملف أو الجوال..." oninput="renderRegistry()" class="flex-1 min-w-[180px] rounded-xl border px-3 py-1.5 bg-white font-bold" />
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-right border-collapse">
+            <thead class="bg-slate-100 text-navy border-b">
+              <tr>
+                <th class="p-2.5">رقم الملف</th>
+                <th class="p-2.5">المريض / الجوال</th>
+                <th class="p-2.5">التشخيص / الحلقة</th>
+                <th class="p-2.5">الطبيب المعالج</th>
+                <th class="p-2.5 text-center">الجلسات</th>
+                <th class="p-2.5 text-center">إجراء</th>
+              </tr>
+            </thead>
+            <tbody id="reg-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: البيانات وخريطة الألم ==================== -->
+    <section id="tab-1" class="tab-panel hidden space-y-4 text-xs">
+      <div id="red-flag-banner" class="hidden bg-red-50 border-2 border-red-600 rounded-2xl p-4 flex flex-wrap justify-between items-center gap-2">
+        <div class="font-extrabold text-red-900">🚨 تحذير سلامة إكلينيكية: تم رصد علامات حمراء (Red Flags) — أوقف التدخل وحوّل المريض عاجلاً!</div>
+        <button onclick="triggerUrgentReferral('علامات حمراء عضلية هيكلية (Red Flags)')" class="px-3.5 py-2 rounded-xl bg-red-600 text-white font-extrabold">🚑 إنشاء تحويل طارئ</button>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border p-4 space-y-3">
+        <h2 class="text-sm sm:text-base font-extrabold text-navy">بيانات المريض والتشخيص (Patient Demographics &amp; History)</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div><label class="block font-bold mb-1">الاسم (Name)</label><input id="f-name" type="text" oninput="setPtField('name',this.value)" class="w-full rounded-xl border p-2 font-bold" /></div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <div><label class="block font-bold mb-1">العمر (Age)</label><input id="f-age" type="number" oninput="setPtField('age',this.value)" class="w-full rounded-xl border p-2" /></div>
+            <div><label class="block font-bold mb-1">الجنس</label><select id="f-gender" onchange="setPtField('gender',this.value)" class="w-full rounded-xl border p-2 bg-white font-bold"><option>ذكر</option><option>أنثى</option></select></div>
+          </div>
+          <div><label class="block font-bold mb-1">الجوال (Phone)</label><input id="f-phone" type="tel" oninput="setPtField('phone',this.value)" class="w-full rounded-xl border p-2 font-mono" /></div>
+          <div><label class="block font-bold mb-1">الطبيب المحوِّل (Referring MD)</label><input id="f-refmd" type="text" oninput="setPtField('refMd',this.value)" class="w-full rounded-xl border p-2" /></div>
+          <div class="sm:col-span-2"><label class="block font-bold mb-1">التشخيص / الشكوى (Diagnosis)</label><input id="f-diag" type="text" oninput="setEpField('diagnosis',this.value)" class="w-full rounded-xl border p-2 font-bold text-tealmed" /></div>
+          <div class="sm:col-span-2"><label class="block font-bold mb-1">الهدف الوظيفي (SMART Goal)</label><input id="f-goal" type="text" oninput="setEpField('goal',this.value)" class="w-full rounded-xl border p-2" /></div>
+        </div>
+        <div class="pt-2 border-t flex flex-wrap items-center gap-1.5">
+          <span class="font-bold text-slate-600">الأمراض المزمنة وموانع الأجهزة (Contraindications):</span>
+          <div id="chronic-chips" class="flex flex-wrap gap-1"></div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border p-4 space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <h3 class="text-sm font-extrabold text-navy">خريطة الجسم والألم الممتد (Interactive Body Chart)</h3>
+            <div class="flex gap-1">
+              <button id="bm-pt" onclick="setDrawMode('point')" class="px-2.5 py-1 rounded-lg font-bold bg-navy text-white">📍 نقطة</button>
+              <button id="bm-ln" onclick="setDrawMode('line')" class="px-2.5 py-1 rounded-lg font-bold bg-slate-100">〰️ مسار ممتد</button>
+              <button onclick="clearBodyMap()" class="px-2.5 py-1 rounded-lg font-bold bg-red-50 text-red-600">مسح</button>
+            </div>
+          </div>
+          <div id="sym-chips" class="flex flex-wrap gap-1"></div>
+          <div class="grid grid-cols-2 gap-3 bg-slate-50 rounded-xl p-2 border">
+            <div class="flex flex-col items-center">
+              <span class="text-[11px] font-bold bg-white px-2.5 py-0.5 rounded-full border mb-1">أمامي (Anterior)</span>
+              <div class="body-svg-wrapper w-full max-w-[200px]">
+                <svg id="svg-front" viewBox="0 0 220 460" class="w-full h-auto">
+                  <path d="M110 12 C95 12 88 24 89 38 C90 50 98 60 110 60 C122 60 130 50 131 38 C132 24 125 12 110 12 Z" class="body-skin" />
+                  <path d="M99 58 L98 74 L122 74 L121 58" class="body-skin" />
+                  <path d="M98 73 C84 76 66 80 57 90 C50 98 46 116 42 138 L34 176 L26 212 L20 236 L34 240 L44 212 L48 180 L64 114 L68 134 C66 156 68 176 72 194 C68 208 66 224 68 240 L110 250 L152 240 C154 224 152 208 148 194 C152 176 154 156 152 134 L156 114 L172 180 L176 212 L186 240 L200 236 L194 212 L186 176 L178 138 C174 116 170 98 163 90 C154 80 136 76 122 73 Z" class="body-skin" />
+                  <path d="M68 238 C66 270 70 302 74 328 C72 356 74 388 78 416 L68 438 C74 446 92 446 96 434 L94 414 C98 386 100 356 98 328 C102 300 105 274 108 248" class="body-skin" />
+                  <path d="M152 238 C154 270 150 302 146 328 C148 356 146 388 142 416 L152 438 C146 446 128 446 124 434 L126 414 C122 386 120 356 122 328 C118 300 115 274 112 248" class="body-skin" />
+                  <g id="lines-front"></g><g id="markers-front"></g>
+                </svg>
+              </div>
+            </div>
+            <div class="flex flex-col items-center">
+              <span class="text-[11px] font-bold bg-white px-2.5 py-0.5 rounded-full border mb-1">خلفي (Posterior)</span>
+              <div class="body-svg-wrapper w-full max-w-[200px]">
+                <svg id="svg-back" viewBox="0 0 220 460" class="w-full h-auto">
+                  <path d="M110 12 C95 12 88 24 89 38 C90 50 98 60 110 60 C122 60 130 50 131 38 C132 24 125 12 110 12 Z" class="body-skin" />
+                  <path d="M99 58 L98 74 L122 74 L121 58" class="body-skin" />
+                  <path d="M98 73 C84 76 66 80 57 90 C50 98 46 116 42 138 L34 176 L26 212 L20 236 L34 240 L44 212 L48 180 L64 114 L68 134 C66 156 68 176 72 194 C68 208 66 224 68 240 L110 248 L152 240 C154 224 152 208 148 194 C152 176 154 156 152 134 L156 114 L172 180 L176 212 L186 240 L200 236 L194 212 L186 176 L178 138 C174 116 170 98 163 90 C154 80 136 76 122 73 Z" class="body-skin" />
+                  <path d="M68 238 C66 270 70 302 74 328 C70 356 73 388 78 416 L74 438 C80 446 92 446 94 436 L94 414 C98 386 100 356 98 328 C102 300 105 274 108 248" class="body-skin" />
+                  <path d="M152 238 C154 270 150 302 146 328 C150 356 147 388 142 416 L146 438 C140 446 128 446 126 436 L126 414 C122 386 120 356 122 328 C118 300 115 274 112 248" class="body-skin" />
+                  <line x1="110" y1="62" x2="110" y2="220" class="body-spine" />
+                  <g id="lines-back"></g><g id="markers-back"></g>
+                </svg>
+              </div>
+            </div>
+          </div>
+          <div id="body-list" class="flex flex-wrap gap-1"></div>
+        </div>
+
+        <div class="lg:col-span-5 space-y-3">
+          <div class="bg-white rounded-2xl shadow-sm border p-4 space-y-2.5">
+            <h3 class="text-sm font-extrabold text-navy">شدة الألم (Pain NPRS 0–10 | MCID=2 • MDC=2)</h3>
+            <div id="nprs-box" class="space-y-2.5"></div>
+          </div>
+          <div class="bg-white rounded-2xl shadow-sm border p-4 space-y-2">
+            <h3 class="font-extrabold text-navy">مهيجات الألم (Aggravating) / المسكنات (Easing)</h3>
+            <div id="agg-chips" class="flex flex-wrap gap-1"></div>
+            <div id="ease-chips" class="flex flex-wrap gap-1 pt-2 border-t"></div>
+          </div>
+          <div class="bg-white rounded-2xl shadow-sm border p-4 space-y-1.5">
+            <h3 class="font-extrabold text-red-700">العلامات الحمراء (Red Flags Screening)</h3>
+            <div id="red-flags-box" class="space-y-1"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: العمود الفقري ==================== -->
+    <section id="tab-2" class="tab-panel hidden space-y-4 text-xs">
+      <div class="bg-navy text-white rounded-2xl p-4 flex flex-wrap justify-between items-center gap-3">
+        <div>
+          <h2 class="text-base sm:text-lg font-extrabold">3. تقييم العمود الفقري (Spine Assessment)</h2>
+          <p class="text-[11px] text-slate-300">العلامات الحمراء • المدى الحركي • الفحص العصبي • الاختبارات الخاصة • ODI / NDI • تقييم الحركات المتكررة والميكانيكا</p>
+        </div>
+        <div class="flex gap-1 bg-white/10 p-1 rounded-xl">
+          <button id="sp-reg-cervical" onclick="setSpineRegion('cervical')" class="px-3 py-1.5 rounded-lg font-bold">العنقي (Cervical)</button>
+          <button id="sp-reg-thoracic" onclick="setSpineRegion('thoracic')" class="px-3 py-1.5 rounded-lg font-bold">الصدري (Thoracic)</button>
+          <button id="sp-reg-lumbar" onclick="setSpineRegion('lumbar')" class="px-3 py-1.5 rounded-lg font-bold">القطني (Lumbar / SIJ)</button>
+        </div>
+      </div>
+
+      <!-- 1. Spine ROM, Neuro & Special Tests -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="bg-white rounded-2xl shadow-sm border p-4 space-y-2.5">
+          <h3 class="text-sm font-extrabold text-navy">أ) المدى الحركي للعمود الفقري (Spine ROM)</h3>
+          <div id="sp-rom-box" class="space-y-2"></div>
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm border p-4 space-y-2.5">
+          <h3 class="text-sm font-extrabold text-navy">ب) الفحص العصبي (Neurological Exam)</h3>
+          <div id="sp-neuro-box" class="space-y-2"></div>
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm border p-4 space-y-2.5">
+          <h3 class="text-sm font-extrabold text-navy">ج) الاختبارات السريرية الخاصة (Special Tests)</h3>
+          <div id="sp-tests-box" class="space-y-1.5"></div>
+        </div>
+      </div>
+
+      <!-- 2. Validated Spine Questionnaires (ODI v2.1a / NDI) -->
+      <div class="bg-white rounded-2xl shadow-sm border p-4 space-y-3">
+        <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-2.5">
+          <div>
+            <h3 class="text-sm font-extrabold text-navy">د) الاستبيانات الوظيفية للعمود الفقري (ODI v2.1a / NDI)</h3>
+            <p class="text-[11px] text-slate-500">الأقل أفضل (Lower = Better) • توثيق شفاف للبنود الناقصة (يُسمح بغياب ≤ 2 بند مع تعديل المقام وتوضيح عدد البنود المجابة) • MCID = 10% | MDC = 10–12.8%</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="sp-q-odi" onclick="activeSpineQ='odi';renderSpineTab()" class="px-3 py-1 rounded-lg font-bold border">ODI أسفل الظهر</button>
+            <button id="sp-q-ndi" onclick="activeSpineQ='ndi';renderSpineTab()" class="px-3 py-1 rounded-lg font-bold border">NDI الرقبة</button>
+            <button onclick="resetSpineQ()" class="px-2.5 py-1 rounded-lg bg-red-50 text-red-600 font-bold">مسح</button>
+            <span id="sp-q-score" class="px-3 py-1 rounded-full bg-tealmed text-white font-extrabold">—</span>
+          </div>
+        </div>
+        <div id="sp-q-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-2.5"></div>
+      </div>
+
+      <!-- 3. Full Repeated Movement & Mechanical Evaluation -->
+      <div class="bg-white rounded-2xl shadow-sm border-2 border-tealmed/40 p-4 space-y-3.5">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <h3 class="text-sm sm:text-base font-extrabold text-navy">هـ) تقييم الحركات المتكررة والاستجابة الميكانيكية للعمود الفقري (Repeated Movement &amp; Mechanical Assessment)</h3>
+          <span id="mdt-live-badge" class="px-3 py-1 rounded-full bg-teal-50 text-tealmed font-extrabold border border-teal-200">—</span>
+        </div>
+        <div id="mdt-cen-alert" class="hidden bg-emerald-50 border-2 border-emerald-500 text-emerald-900 rounded-xl p-3 font-extrabold">🟢 تمركز الأعراض (Centralisation - CEN): مؤشر ممتاز — اعتمد اتجاه التفضيل في الخطة العلاجية.</div>
+        <div id="mdt-per-alert" class="hidden bg-red-50 border-2 border-red-600 text-red-900 rounded-xl p-3 flex justify-between items-center font-extrabold">
+          <span>🔴 انتشار الأعراض (Peripheralisation - PER): أوقف هذا الاتجاه فوراً وراجع الفحص العصبي!</span>
+          <button onclick="triggerUrgentReferral('انتشار أعراض عصبية أثناء فحص الحركات المتكررة للعمود الفقري (Peripheralisation)')" class="px-3 py-1 rounded-lg bg-red-600 text-white text-[11px]">تحويل طبي</button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-xl border">
+          <div>
+            <label class="block font-bold mb-1">الوضعية (Posture Assessment)</label>
+            <select id="mdt-posture" onchange="setMdtField('posture',this.value)" class="w-full rounded-lg border p-2 bg-white font-bold">
+              <option>جلوس مترهل (Slouched)</option><option>معتدل (Neutral)</option><option>فرط تقوس (Lordotic)</option><option>رأس أمامي (Forward Head)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold mb-1">الانحراف الجانبي (Lateral Shift)</label>
+            <select id="mdt-shift" onchange="setMdtField('shift',this.value)" class="w-full rounded-lg border p-2 bg-white font-bold">
+              <option>بدون (None)</option><option>يمين مؤثر (Right Relevant)</option><option>يسار مؤثر (Left Relevant)</option><option>غير مؤثر (Irrelevant)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold mb-1">تأثير تعديل الوضعية (Correction Effect)</label>
+            <select id="mdt-corr" onchange="setMdtField('corr',this.value)" class="w-full rounded-lg border p-2 bg-white font-bold">
+              <option>لا تغيير (No Effect)</option><option>تحسن / تمركز (Better / CEN)</option><option>أسوأ / انتشار (Worse / PER)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Repeated Movements Testing Table -->
+        <div class="overflow-x-auto">
+          <table class="w-full border-collapse border text-right">
+            <thead class="bg-slate-100 text-navy">
+              <tr>
+                <th class="p-2 border">الحركة المتكررة / المستمرة (Repeated Movement)</th>
+                <th class="p-2 border">أثناء الحركة (During)</th>
+                <th class="p-2 border">الاستجابة بعد الحركة (After / Mechanical)</th>
+                <th class="p-2 border">التكرار / الضغط (Reps / OP)</th>
+              </tr>
+            </thead>
+            <tbody id="mdt-rep-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+          <div>
+            <label class="block font-bold mb-1">التصنيف الميكانيكي (Mechanical Classification)</label>
+            <select id="mdt-class" onchange="setMdtField('classification',this.value)" class="w-full rounded-xl border p-2 bg-white font-bold">
+              <option value="Derangement Syndrome">Derangement Syndrome</option>
+              <option value="Dysfunction Syndrome">Dysfunction Syndrome</option>
+              <option value="Postural Syndrome">Postural Syndrome</option>
+              <option value="Other">Other (Spinal Stenosis / Chronic / Red Flag)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold mb-1">الاتجاه التفضيلي (Directional Preference)</label>
+            <input id="mdt-dp" type="text" placeholder="مثال: EIL / RET+EXT" oninput="setMdtField('dp',this.value)" class="w-full rounded-xl border p-2 font-bold text-tealmed" />
+          </div>
+          <button onclick="transferMdtToPlan()" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold shadow">✅ نقل التوصية الميكانيكية للخطة العلاجية</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: المفاصل الطرفية (8 مفاصل + QuickDASH/SPADI/LEFS/KOOS-JR) ==================== -->
+    <section id="tab-3" class="tab-panel hidden space-y-4 text-xs">
+      <div class="bg-white rounded-2xl shadow-sm border p-4 space-y-3">
+        <h2 class="text-base font-extrabold text-navy">4. تقييم المفاصل الطرفية (Peripheral Joints Assessment)</h2>
+        <div id="periph-selector" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="bg-white rounded-2xl shadow-sm border p-4 space-y-2.5">
+          <h3 class="text-sm font-extrabold text-navy">أ) المدى الحركي (ROM) — <span id="periph-name" class="text-tealmed"></span></h3>
+          <div id="periph-rom" class="space-y-2"></div>
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm border p-4 space-y-2.5">
+          <h3 class="text-sm font-extrabold text-navy">ب) قوة العضلات (MMT 0–5)</h3>
+          <div id="periph-mmt" class="space-y-1.5"></div>
+          <div class="flex gap-1.5 pt-2 border-t">
+            <input id="periph-add-m" type="text" placeholder="إضافة عضلة مخصصة..." class="flex-1 rounded-lg border px-2 py-1" />
+            <button onclick="addPeriphMuscle()" class="px-3 py-1 rounded-lg bg-tealmed text-white font-bold">+</button>
+          </div>
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm border p-4 space-y-2.5">
+          <h3 class="text-sm font-extrabold text-navy">ج) الاختبارات الخاصة (Special Tests)</h3>
+          <div id="periph-tests" class="space-y-1.5"></div>
+        </div>
+      </div>
+
+      <!-- Peripheral Outcome Measures (Fixed SPADI, Stratified LEFS, QuickDASH, KOOS-JR) -->
+      <div class="bg-white rounded-2xl shadow-sm border p-4 space-y-3">
+        <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-2.5">
+          <div>
+            <h3 class="text-sm font-extrabold text-navy">د) الاستبيانات الوظيفية للمفاصل الطرفية (QuickDASH • SPADI • LEFS • KOOS-JR)</h3>
+            <p id="pq-meta-note" class="text-[11px] text-slate-500">SPADI يُحسب بمتوسط نسبة الألم ونسبة الإعاقة بالتساوي: (Pain% + Disability%) / 2 • LEFS يعوّض البنود الناقصة (1–4) بمتوسط فئة الصعوبة</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="pq-quickdash" onclick="activePeriphQ='quickdash';renderPeripheralTab()" class="px-2.5 py-1 rounded-lg border font-bold">QuickDASH (11)</button>
+            <button id="pq-spadi" onclick="activePeriphQ='spadi';renderPeripheralTab()" class="px-2.5 py-1 rounded-lg border font-bold">SPADI الكتف (13)</button>
+            <button id="pq-lefs" onclick="activePeriphQ='lefs';renderPeripheralTab()" class="px-2.5 py-1 rounded-lg border font-bold">LEFS السفلي (20)</button>
+            <button id="pq-koosjr" onclick="activePeriphQ='koosjr';renderPeripheralTab()" class="px-2.5 py-1 rounded-lg border font-bold">KOOS-JR الركبة (7)</button>
+            <button onclick="resetPeriphQ()" class="px-2.5 py-1 rounded-lg bg-red-50 text-red-600 font-bold">مسح</button>
+            <span id="pq-score-badge" class="px-3 py-1 rounded-full bg-tealmed text-white font-extrabold">—</span>
+          </div>
+        </div>
+        <div id="pq-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-2.5 max-h-[480px] overflow-y-auto pr-1"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: التقييمات التخصصية (الرياضة، الجراحة، الدهليزي، التوازن) ==================== -->
+    <section id="tab-4" class="tab-panel hidden space-y-4 text-xs">
+      <div class="bg-white rounded-2xl shadow-sm border p-3">
+        <div id="spec-subtabs" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <!-- Sub 0: Sports RTS & Full LSI Battery + Published ACL-RSI Short Form -->
+      <div id="spec-0" class="spec-panel bg-white rounded-2xl shadow-sm border p-5 space-y-4">
+        <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-2.5">
+          <div>
+            <h3 class="text-base font-extrabold text-navy">الإصابات الرياضية وحاسبة التماثل الطرفي الكاملة (Sports RTS Battery &amp; LSI %)</h3>
+            <p class="text-[11px] text-amber-800 font-bold">⚠️ تنبيه علمي: وصول LSI إلى ≥ 90% لا يعني وحده التصريح بالعودة للرياضة (قد يكون الطرف السليم ضعيفاً بسبب قلة النشاط)؛ يجب الجمع بين التماثل، القوة المطلقة، جودة الهبوط، والجاهزية النفسية.</p>
+          </div>
+          <span id="sp-rts-badge" class="px-3.5 py-1.5 rounded-full bg-amber-600 text-white font-extrabold">—</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div class="bg-slate-50 border rounded-xl p-3 space-y-1.5">
+            <div class="flex justify-between font-bold"><span>1. Single Hop (سم)</span><span id="lsi-single" class="text-tealmed font-extrabold">—</span></div>
+            <div class="grid grid-cols-2 gap-1"><input id="sp-sh-i" type="number" step="0.1" placeholder="المصاب Involved" oninput="calcSports()" class="border rounded p-1.5 bg-white"/><input id="sp-sh-u" type="number" step="0.1" placeholder="السليم Uninvolved" oninput="calcSports()" class="border rounded p-1.5 bg-white"/></div>
+          </div>
+          <div class="bg-slate-50 border rounded-xl p-3 space-y-1.5">
+            <div class="flex justify-between font-bold"><span>2. Triple Hop (سم)</span><span id="lsi-triple" class="text-tealmed font-extrabold">—</span></div>
+            <div class="grid grid-cols-2 gap-1"><input id="sp-th-i" type="number" step="0.1" placeholder="المصاب Involved" oninput="calcSports()" class="border rounded p-1.5 bg-white"/><input id="sp-th-u" type="number" step="0.1" placeholder="السليم Uninvolved" oninput="calcSports()" class="border rounded p-1.5 bg-white"/></div>
+          </div>
+          <div class="bg-slate-50 border rounded-xl p-3 space-y-1.5">
+            <div class="flex justify-between font-bold"><span>3. Crossover Hop (سم)</span><span id="lsi-cross" class="text-tealmed font-extrabold">—</span></div>
+            <div class="grid grid-cols-2 gap-1"><input id="sp-ch-i" type="number" step="0.1" placeholder="المصاب Involved" oninput="calcSports()" class="border rounded p-1.5 bg-white"/><input id="sp-ch-u" type="number" step="0.1" placeholder="السليم Uninvolved" oninput="calcSports()" class="border rounded p-1.5 bg-white"/></div>
+          </div>
+          <div class="bg-slate-50 border rounded-xl p-3 space-y-1.5">
+            <div class="flex justify-between font-bold"><span>4. 6m Timed Hop (ث — الأقل أفضل)</span><span id="lsi-timed" class="text-tealmed font-extrabold">—</span></div>
+            <div class="grid grid-cols-2 gap-1"><input id="sp-6m-i" type="number" step="0.01" placeholder="المصاب (ث)" oninput="calcSports()" class="border rounded p-1.5 bg-white"/><input id="sp-6m-u" type="number" step="0.01" placeholder="السليم (ث)" oninput="calcSports()" class="border rounded p-1.5 bg-white"/></div>
+          </div>
+          <div class="bg-slate-50 border rounded-xl p-3 space-y-1.5">
+            <div class="flex justify-between font-bold"><span>5. Quadriceps Strength (N/kg)</span><span id="lsi-quad" class="text-tealmed font-extrabold">—</span></div>
+            <div class="grid grid-cols-2 gap-1"><input id="sp-q-i" type="number" step="0.1" placeholder="المصاب Involved" oninput="calcSports()" class="border rounded p-1.5 bg-white"/><input id="sp-q-u" type="number" step="0.1" placeholder="السليم Uninvolved" oninput="calcSports()" class="border rounded p-1.5 bg-white"/></div>
+          </div>
+          <div class="bg-slate-50 border rounded-xl p-3 space-y-1.5">
+            <div class="font-bold text-navy">6. جودة الهبوط والتحكم الحركي (Landing Quality)</div>
+            <div id="sp-landing-chips" class="flex flex-wrap gap-1"></div>
+          </div>
+        </div>
+
+        <!-- Exact Published Webster & Feller (2018) 6-Item ACL-RSI Short Form -->
+        <div class="pt-3 border-t space-y-2.5">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <div class="font-extrabold text-navy">استبيان الجاهزية النفسية (ACL-RSI Short Form — Webster &amp; Feller, 2018 — البنود الـ 6 المنشورة بدقة)</div>
+              <div class="text-[11px] text-slate-500">حد ≥ 65% مؤشر إرشادي/بحثي مساعد وليس تصريحاً مستقلاً بالعودة للرياضة • MCID ≈ 13.4 | SDC ≈ 26.6</div>
+            </div>
+            <span id="sp-rsi-badge" class="px-3 py-1 rounded-full bg-slate-100 text-navy font-extrabold">—</span>
+          </div>
+          <div id="sp-rsi-grid" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
+        </div>
+      </div>
+
+      <!-- Sub 1: Full Prehab & Post-Op Surgical Rehabilitation Protocol -->
+      <div id="spec-1" class="spec-panel hidden bg-white rounded-2xl shadow-sm border p-5 space-y-4">
+        <div id="sg-urgent-alert" class="hidden bg-red-600 text-white rounded-2xl p-4 flex flex-wrap justify-between items-center gap-2">
+          <div class="font-extrabold">🚨 اشتباه DVT أو عدوى جراحية (Wound Infection)! أوقف التمرين فوراً وأرسل تحويلاً عاجلاً للجراح / الطوارئ.</div>
+          <button onclick="triggerUrgentReferral('اشتباه جلطة وريدية عميقة (DVT) أو التهاب جرح بعد العملية الجراحية')" class="px-4 py-2 rounded-xl bg-white text-red-700 font-extrabold">🚑 مسار الإحالة العاجلة</button>
+        </div>
+
+        <h3 class="text-base font-extrabold text-navy">برنامج تأهيل العمليات الجراحية المتكامل (Prehab &amp; Post-Op Protocol)</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div><label class="block font-bold mb-1">العملية والتقنية الجراحية (Procedure &amp; Technique)</label><input id="sg-proc" type="text" placeholder="مثال: ACLR (Hamstring Graft) / TKR" oninput="setSurg('proc',this.value)" class="w-full rounded-xl border p-2 font-bold" /></div>
+          <div><label class="block font-bold mb-1">تاريخ الجراحة (Surgery Date)</label><input id="sg-date" type="date" oninput="setSurg('date',this.value);renderSpecTab()" class="w-full rounded-xl border p-2 font-bold" /></div>
+          <div><label class="block font-bold mb-1">المرحلة التأهيلية (Phase)</label><select id="sg-phase" onchange="setSurg('phase',this.value)" class="w-full rounded-xl border p-2 bg-white font-bold"><option>قبل الجراحة (Prehab)</option><option>المرحلة 1: الحماية (0–4 أسابيع)</option><option>المرحلة 2: الحركة والتحميل (4–12 أسبوعاً)</option><option>المرحلة 3: التقوية والجري (3–6 أشهر)</option><option>المرحلة 4: العودة للرياضة (6–9+ أشهر)</option></select></div>
+          <div class="bg-teal-50 border border-teal-200 rounded-xl p-2 flex flex-col justify-center text-center"><span class="text-[10px] text-slate-500">المدة بعد الجراحة</span><strong id="sg-weeks-out" class="text-sm text-tealmed">—</strong></div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div><label class="block font-bold mb-1">تعليمات وقيود الجراح (Precautions / WB / ROM Limits)</label><textarea id="sg-precautions" rows="2" placeholder="مثال: WBAT مع دعامة 0-90° لمدة 4 أسابيع..." oninput="setSurg('precautions',this.value)" class="w-full rounded-xl border p-2"></textarea></div>
+          <div><label class="block font-bold mb-1">التورم والمحيط والألم (Swelling Girth cm &amp; Pain)</label><input id="sg-swelling" type="text" placeholder="مثال: محيط الركبة +2 سم، ألم 3/10" oninput="setSurg('swelling',this.value)" class="w-full rounded-xl border p-2" /></div>
+          <div><label class="block font-bold mb-1">أهداف المرحلة ومعايير الخروج (Stage &amp; Discharge Goals)</label><textarea id="sg-goals" rows="2" placeholder="فرد 0° كامل، ثني 120°، مشي طبيعي بلا عرج..." oninput="setSurg('goals',this.value)" class="w-full rounded-xl border p-2"></textarea></div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t">
+          <div class="space-y-1.5">
+            <div class="font-extrabold text-navy">معايير الانتقال للمرحلة التالية (Progression Criteria)</div>
+            <div id="sg-criteria-box" class="space-y-1"></div>
+          </div>
+          <div class="space-y-1.5">
+            <div class="font-extrabold text-red-700">فحص أمان الجرح و DVT (Post-Op Red Flags)</div>
+            <div id="sg-flags-box" class="space-y-1"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub 2: Vestibular Safety-First (HINTS+ Context Gate, Detailed BPPV Nystagmus, DHI Separated from Fall Risk) -->
+      <div id="spec-2" class="spec-panel hidden bg-white rounded-2xl shadow-sm border p-5 space-y-4">
+        <div id="vest-stroke-alert" class="hidden bg-red-600 text-white rounded-2xl p-4 flex flex-wrap justify-between items-center gap-2 shadow-lg">
+          <div class="font-extrabold">🚨 اشتباه إصابة مركزية / سكتة دماغية خلفية (Central HINTS+ / Stroke Risk)! يُمنع تطبيق مناورات BPPV — حوّل للطوارئ فوراً!</div>
+          <button onclick="triggerUrgentReferral('اشتباه سكتة دماغية خلفية / علامة مركزية إيجابية في فحص HINTS+')" class="px-4 py-2 rounded-xl bg-white text-red-700 font-extrabold">🚑 إحالة طوارئ عاجلة</button>
+        </div>
+
+        <div class="bg-amber-50 border-2 border-amber-300 rounded-xl p-3 space-y-1.5">
+          <div class="font-extrabold text-amber-900">⚠️ ضوابط السلامة الإكلينيكية لاختبار HINTS+ (Clinical Indication Gate):</div>
+          <p class="text-[11px] text-amber-800">لا يُستخدم HINTS+ لكل مريض دوار؛ يُطبق <strong>فقط</strong> في سياق <strong>المتلازمة الدهليزية الحادة المستمرة (AVS)</strong> بوجود <strong>رأرأة تلقائية</strong>، وبواسطة ممارس مدرب.</p>
+          <label class="inline-flex items-center gap-2 font-bold text-navy cursor-pointer pt-1">
+            <input id="vest-avs-gate" type="checkbox" onchange="setVest('avsConfirmed',this.checked);renderSpecTab()" class="w-4 h-4 accent-amber-600" />
+            تأكيد توافر معيار AVS (دوار حاد مستمر + رأرأة تلقائية + فاحص مدرب) لتفعيل تسجيل HINTS+
+          </label>
+        </div>
+
+        <div id="vest-hints-panel" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 bg-slate-50 border rounded-xl p-3">
+          <div>
+            <label class="block font-bold mb-1">1. Head Impulse Test (HIT)</label>
+            <select id="vh-hit" onchange="setVest('hit',this.value);renderSpecTab()" class="w-full rounded-lg border p-2 bg-white font-bold">
+              <option value="untested">غير مطبّق</option>
+              <option value="abnormal_peripheral">غير طبيعي — Saccade (طرفي)</option>
+              <option value="normal_central">سليم مع دوار حاد (⚠️ مركزي!)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold mb-1">2. Nystagmus (الرأرأة)</label>
+            <select id="vh-nys" onchange="setVest('nys',this.value);renderSpecTab()" class="w-full rounded-lg border p-2 bg-white font-bold">
+              <option value="untested">غير مطبّق</option>
+              <option value="unidirectional">أحادية الاتجاه أفقية (طرفي)</option>
+              <option value="central">متغيرة الاتجاه أو عمودية (⚠️ مركزي!)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold mb-1">3. Test of Skew (الانحراف)</label>
+            <select id="vh-skew" onchange="setVest('skew',this.value);renderSpecTab()" class="w-full rounded-lg border p-2 bg-white font-bold">
+              <option value="untested">غير مطبّق</option>
+              <option value="absent">غائب / سليم (طرفي)</option>
+              <option value="present_central">موجود انحراف عمودي (⚠️ مركزي!)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold mb-1">4. السمع الحاد (HINTS+ Hearing)</label>
+            <select id="vh-hear" onchange="setVest('hearing',this.value);renderSpecTab()" class="w-full rounded-lg border p-2 bg-white font-bold">
+              <option value="untested">غير مطبّق</option>
+              <option value="normal">سليم</option>
+              <option value="sudden_loss_central">فقدان سمع أحادي مفاجئ (⚠️ مركزي!)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Detailed Dix-Hallpike & Supine Roll (Direction, Type, Latency, Duration, Intensity, Fatigability) -->
+        <div class="border rounded-xl p-3.5 space-y-2.5 bg-slate-50">
+          <div class="font-extrabold text-navy">تقييم BPPV التفصيلي (Dix-Hallpike &amp; Supine Roll — توصيف الرأرأة الكامل)</div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <select id="vb-test" onchange="setVest('bppvTest',this.value)" class="rounded-lg border p-2 bg-white font-bold"><option>Dix-Hallpike يمين</option><option>Dix-Hallpike يسار</option><option>Supine Roll يمين</option><option>Supine Roll يسار</option></select>
+            <select id="vb-res" onchange="setVest('bppvRes',this.value)" class="rounded-lg border p-2 bg-white font-bold"><option>لم يُفحص</option><option>سالب (-)</option><option>موجب (+)</option></select>
+            <select id="vb-type" onchange="setVest('bppvType',this.value)" class="rounded-lg border p-2 bg-white font-bold"><option>نوع الرأرأة: لا يوجد</option><option>Upbeating Torsional (خلفية)</option><option>Downbeating (أمامية/مركزية)</option><option>Horizontal Geotropic</option><option>Horizontal Apogeotropic</option></select>
+            <select id="vb-fat" onchange="setVest('bppvFat',this.value)" class="rounded-lg border p-2 bg-white font-bold"><option>التعب: قابل للتعب (Fatigable)</option><option>غير قابل للتعب (Non-fatigable)</option></select>
+            <input id="vb-lat" type="text" placeholder="زمن البدء Latency (مثال: 3 ث)" oninput="setVest('bppvLat',this.value)" class="rounded-lg border p-2 bg-white" />
+            <input id="vb-dur" type="text" placeholder="المدة Duration (مثال: 20 ث)" oninput="setVest('bppvDur',this.value)" class="rounded-lg border p-2 bg-white" />
+            <select id="vb-int" onchange="setVest('bppvInt',this.value)" class="rounded-lg border p-2 bg-white font-bold"><option>الشدة: خفيفة</option><option>متوسطة</option><option>شديدة</option></select>
+            <input id="vb-dir" type="text" placeholder="اتجاه الرأرأة (Direction)" oninput="setVest('bppvDir',this.value)" class="rounded-lg border p-2 bg-white" />
+          </div>
+        </div>
+
+        <!-- DHI-25 (Explicitly Separated from Objective Fall Risk!) -->
+        <div class="space-y-2 pt-2 border-t">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <div class="font-extrabold text-navy">استبيان إعاقة الدوار (DHI — 25 بنداً | MCID = 18 | MDC = 17.2)</div>
+              <div class="text-[11px] text-slate-500">يقيس DHI الإعاقة الذاتية المرتبطة بالدوار (Self-Perceived Handicap) فقط ولا يُستخدم وحده كمؤشر موضوعي لخطر السقوط.</div>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span id="dhi-sub-badge" class="px-2.5 py-1 rounded-full bg-slate-100 font-bold">P:0/28 | E:0/36 | F:0/36</span>
+              <span id="dhi-tot-badge" class="px-3 py-1 rounded-full bg-tealmed text-white font-extrabold">—</span>
+              <button onclick="resetDhi()" class="px-2 py-1 rounded bg-red-50 text-red-600 font-bold">مسح</button>
+            </div>
+          </div>
+          <div id="dhi-grid" class="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+
+      <!-- Sub 3: Multi-Factor Balance & Fall Risk (Unified BBS + TUG + 5xSTS + SLS + mCTSIB + Falls History + Aid) -->
+      <div id="spec-3" class="spec-panel hidden bg-white rounded-2xl shadow-sm border p-5 space-y-4">
+        <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-2">
+          <div>
+            <h3 class="text-base font-extrabold text-navy">التوازن وخطر السقوط متعدد العوامل (Multi-Factor Fall Risk &amp; BBS-14)</h3>
+            <p class="text-[11px] text-slate-500">الأدلة السريرية لا تدعم استخدام BBS منفرداً للتنبؤ بالسقوط؛ يتم دمجه مع TUG و 5xSTS و SLS و mCTSIB وتاريخ السقوط والأداة المساعدة.</p>
+          </div>
+          <span id="fall-multi-badge" class="px-3.5 py-1.5 rounded-full bg-emerald-600 text-white font-extrabold">خطر سقوط منخفض</span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <div><label class="block font-bold mb-1">سقوط آخر 12 شهراً</label><select id="b-falls" onchange="saveBal()" class="w-full rounded-xl border p-2 bg-white font-bold"><option value="0">0 مرات</option><option value="1">مرة واحدة</option><option value="2">مرتان فأكثر</option></select></div>
+          <div><label class="block font-bold mb-1">أداة مساعدة للمشي</label><select id="b-aid" onchange="saveBal()" class="w-full rounded-xl border p-2 bg-white font-bold"><option value="none">بدون</option><option value="cane">عصا (Cane)</option><option value="walker">مشاية (Walker)</option></select></div>
+          <div><label class="block font-bold mb-1">TUG (ث / ≥13.5 خطر)</label><input id="b-tug" type="number" step="0.1" oninput="saveBal()" class="w-full rounded-xl border p-2 font-bold" /></div>
+          <div><label class="block font-bold mb-1">5xSTS (ث / ≥12 ضعف)</label><input id="b-sts" type="number" step="0.1" oninput="saveBal()" class="w-full rounded-xl border p-2 font-bold" /></div>
+          <div><label class="block font-bold mb-1">SLS (ث / &lt;5 خطر)</label><input id="b-sls" type="number" step="0.1" oninput="saveBal()" class="w-full rounded-xl border p-2 font-bold" /></div>
+          <div><label class="block font-bold mb-1">mCTSIB-4 (ث /30)</label><input id="b-ct4" type="number" max="30" oninput="saveBal()" class="w-full rounded-xl border p-2 font-bold" /></div>
+        </div>
+
+        <div class="space-y-2 pt-2 border-t">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <span class="font-extrabold text-navy">مقياس بيرغ للتوازن (BBS — 14 بنداً | 41–56 منخفض • 21–40 متوسط • 0–20 مرتفع | &lt;45 انتباه متزايد | MDC = 4–7)</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="fillBbsAll(4)" class="px-2 py-1 rounded bg-slate-100 font-bold">الكل 4/4</button>
+              <button onclick="resetBbs()" class="px-2 py-1 rounded bg-red-50 text-red-600 font-bold">مسح</button>
+              <span id="bbs-badge" class="px-3 py-1 rounded-full bg-navy text-white font-extrabold">—</span>
+            </div>
+          </div>
+          <div id="bbs-grid" class="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 6: الخطة العلاجية ==================== -->
+    <section id="tab-5" class="tab-panel hidden space-y-4 text-xs">
+      <div id="plan-conflict-alert" class="hidden bg-red-50 border-2 border-red-600 text-red-900 rounded-2xl p-3 font-extrabold"></div>
+
+      <div class="bg-white rounded-2xl shadow-sm border p-4 space-y-3">
+        <h2 class="text-base font-extrabold text-navy">6. الخطة العلاجية (Treatment Plan)</h2>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="space-y-2">
+            <h3 class="font-extrabold text-navy">أولاً: الأجهزة العلاجية (Modalities)</h3>
+            <div id="plan-mods-box" class="space-y-2"></div>
+          </div>
+          <div class="space-y-2">
+            <h3 class="font-extrabold text-navy">ثانياً: العلاج اليدوي (Manual Therapy)</h3>
+            <div id="plan-man-box" class="space-y-2"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Specialized Programs (McKenzie + Custom Programs) -->
+      <div class="bg-teal-50/60 rounded-2xl shadow-sm border-2 border-tealmed/40 p-4 space-y-3">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <h3 class="text-sm font-extrabold text-navy">ثالثاً: البرامج والبروتوكولات التخصصية (ماكينزي MDT وأي برنامج علاجي)</h3>
+          <label class="flex items-center gap-1.5 font-extrabold text-tealmed bg-white px-3 py-1 rounded-xl border cursor-pointer">
+            <input id="pl-mdt-en" type="checkbox" onchange="setPlanMdt('enabled',this.checked)" class="accent-teal-600" />تفعيل برنامج ماكينزي (MDT)
+          </label>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input id="pl-mdt-class" type="text" placeholder="التصنيف المعتمد..." oninput="setPlanMdt('classification',this.value)" class="rounded-xl border p-2 bg-white font-bold" />
+          <input id="pl-mdt-dp" type="text" placeholder="الاتجاه التفضيلي / التمرين (EIL...)" oninput="setPlanMdt('dp',this.value)" class="rounded-xl border p-2 bg-white font-bold text-tealmed" />
+          <input id="pl-mdt-note" type="text" placeholder="توجيهات وتكرار ماكينزي..." oninput="setPlanMdt('note',this.value)" class="rounded-xl border p-2 bg-white" />
+        </div>
+        <div id="plan-progs-list" class="space-y-2"></div>
+        <div class="flex flex-wrap gap-2 pt-2 border-t border-teal-200">
+          <input id="new-prog-name" type="text" placeholder="إضافة برنامج علاجي مخصص (مثال: بروتوكول ACL / توازن Otago / صحة المرأة)..." class="flex-1 min-w-[200px] rounded-xl border p-2 bg-white font-bold" />
+          <input id="new-prog-note" type="text" placeholder="الهدف والتوجيه..." class="flex-1 min-w-[160px] rounded-xl border p-2 bg-white" />
+          <button onclick="addCustomProgram()" class="px-4 py-2 rounded-xl bg-navy text-white font-extrabold">+ إضافة برنامج</button>
+        </div>
+      </div>
+
+      <!-- Exercises & HEP -->
+      <div class="bg-white rounded-2xl shadow-sm border p-4 space-y-3">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <h3 class="text-sm font-extrabold text-navy">رابعاً: التمارين العلاجية والمنزلية (Exercises &amp; HEP)</h3>
+          <div id="pl-ex-phases" class="flex gap-1"></div>
+        </div>
+        <div id="pl-ex-list" class="space-y-2"></div>
+        <div class="flex gap-2 pt-2 border-t">
+          <input id="new-ex-n" type="text" placeholder="إضافة تمرين علاجي..." class="flex-1 rounded-xl border p-2 font-bold" />
+          <input id="new-ex-d" type="text" placeholder="الجرعة (3×12)" class="w-28 rounded-xl border p-2" />
+          <button onclick="addCustomEx()" class="px-4 py-2 rounded-xl bg-tealmed text-white font-bold">+ إضافة</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 7: المتابعة والجلسات ومقارنة التطور (Baseline vs Follow-up + MCID/MDC) ==================== -->
+    <section id="tab-6" class="tab-panel hidden space-y-4 text-xs">
+      <div class="bg-white rounded-2xl shadow-sm border p-4 space-y-3">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <div>
+            <h2 class="text-base font-extrabold text-navy">7. متابعة الجلسات ومقارنة التطور (Baseline vs Follow-up &amp; MCID/MDC)</h2>
+            <p class="text-[11px] text-slate-500">تمييز دقيق بين MCID (التغير المهم للمريض) و MDC (التغير الذي يتجاوز خطأ القياس)</p>
+          </div>
+          <div class="flex gap-1.5">
+            <button onclick="addSession('attended')" class="px-3 py-1.5 rounded-xl bg-tealmed text-white font-extrabold">+ جلسة حضور</button>
+            <button onclick="addSession('no_show')" class="px-3 py-1.5 rounded-xl bg-red-50 text-red-700 border font-bold">+ غياب</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          <div><label class="block font-bold mb-1">إجمالي الجلسات</label><input id="poc-tot" type="number" min="1" oninput="updatePoc()" class="w-full rounded-xl border p-2 font-bold text-center" /></div>
+          <div><label class="block font-bold mb-1">أسبوعياً</label><input id="poc-freq" type="number" min="1" max="6" oninput="updatePoc()" class="w-full rounded-xl border p-2 font-bold text-center" /></div>
+          <div><label class="block font-bold mb-1">تاريخ البدء</label><input id="poc-start" type="date" oninput="updatePoc()" class="w-full rounded-xl border p-2 font-bold" /></div>
+          <div><label class="block font-bold mb-1">ألم اليوم 1</label><input id="poc-bn" type="number" min="0" max="10" oninput="updatePoc()" class="w-full rounded-xl border p-2 font-bold text-center" /></div>
+          <div><label class="block font-bold mb-1">المقياس الوظيفي</label><select id="poc-met" onchange="updatePoc()" class="w-full rounded-xl border p-2 bg-white font-bold"><option value="ODI">ODI ↓ (MCID 10 / MDC 12)</option><option value="NDI">NDI ↓ (MCID 10 / MDC 10)</option><option value="SPADI">SPADI ↓ (MCID 10 / MDC 18)</option><option value="QuickDASH">QuickDASH ↓ (MCID 11 / MDC 11)</option><option value="LEFS">LEFS ↑ (MCID 9 / MDC 9)</option><option value="KOOS">KOOS-JR ↑ (MCID 10 / MDC 11)</option></select></div>
+        </div>
+        <div id="poc-kpis" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center"></div>
+        <div id="poc-chart"></div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border p-4 overflow-x-auto">
+        <table class="w-full border-collapse border text-center">
+          <thead class="bg-slate-100 text-navy"><tr><th class="p-1.5 border">#</th><th class="p-1.5 border">التاريخ</th><th class="p-1.5 border">المنفذ</th><th class="p-1.5 border">الحالة</th><th class="p-1.5 border">NPRS</th><th class="p-1.5 border">الاستبيان</th><th class="p-1.5 border">تفسير MCID / MDC</th><th class="p-1.5 border">ملاحظة</th><th class="p-1.5 border">حذف</th></tr></thead>
+          <tbody id="poc-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 8: التحويلات وسجل التدقيق واختبارات التحقق (QA & Unit Tests) ==================== -->
+    <section id="tab-7" class="tab-panel hidden space-y-4 text-xs">
+      <!-- Referrals -->
+      <div class="bg-white rounded-2xl shadow-sm border p-4 space-y-3">
+        <h2 class="text-base font-extrabold text-navy">8. التحويلات الطبية (Referrals — داخلي وخارجي)</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+          <select id="ref-type" class="rounded-xl border p-2 bg-white font-bold"><option value="internal">تحويل داخلي (Internal)</option><option value="external">تحويل خارجي (External)</option></select>
+          <input id="ref-dept" type="text" placeholder="القسم / التخصص (عظام، طوارئ، MRI...)" class="rounded-xl border p-2 font-bold" />
+          <select id="ref-prio" class="rounded-xl border p-2 bg-white font-bold"><option>🟢 روتيني (Routine)</option><option>🟡 عاجل خلال 48 ساعة</option><option>🔴 طارئ فوري (Emergency / Red Flag)</option></select>
+          <button onclick="addReferral()" class="rounded-xl bg-tealmed text-white font-extrabold py-2">+ حفظ التحويل</button>
+        </div>
+        <textarea id="ref-reason" rows="2" placeholder="السبب السريري والإجراء المطلوب..." class="w-full rounded-xl border p-2"></textarea>
+        <div id="ref-list" class="space-y-1.5"></div>
+      </div>
+
+      <!-- Automated Psychometric & Software Unit Test Runner -->
+      <div class="bg-white rounded-2xl shadow-sm border p-4 space-y-3">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <div>
+            <h3 class="text-sm font-extrabold text-navy">🧪 اختبارات التحقق البرمجي والسيكومتري المدمجة (Automated Unit Tests &amp; QA)</h3>
+            <p class="text-[11px] text-slate-500">يتحقق تلقائياً بحالات مرجعية معروفة من: SPADI (50/50)، LEFS (تعويض طبقي)، QuickDASH، KOOS-JR، LSI، HINTS+، وXSS</p>
+          </div>
+          <button onclick="runPsychometricUnitTests()" class="px-4 py-2 rounded-xl bg-navy text-white font-extrabold">▶ تشغيل اختبارات التحقق الآن</button>
+        </div>
+        <div id="qa-unit-results" class="grid grid-cols-1 md:grid-cols-2 gap-2"></div>
+      </div>
+
+      <!-- Clinical Audit Trail -->
+      <div class="bg-white rounded-2xl shadow-sm border p-4 space-y-2">
+        <h3 class="text-sm font-extrabold text-navy">📜 سجل تدقيق التعديلات السريرية (Clinical Audit Trail)</h3>
+        <div id="audit-trail-box" class="space-y-1 max-h-48 overflow-y-auto"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 9: التقرير الموحد وخطاب التحويل ==================== -->
+    <section id="tab-8" class="tab-panel hidden space-y-4">
+      <div class="no-print bg-white rounded-2xl shadow-sm border p-3.5 flex flex-wrap justify-between items-center gap-2 text-xs">
+        <div class="flex gap-1.5 bg-slate-100 p-1 rounded-xl">
+          <button id="rm-full" onclick="repMode='full';renderReportTab()" class="px-3 py-1.5 rounded-lg font-extrabold bg-navy text-white">التقرير الطبي الشامل</button>
+          <button id="rm-ref" onclick="repMode='referral';renderReportTab()" class="px-3 py-1.5 rounded-lg font-bold text-slate-600">خطاب التحويل</button>
+          <button id="rm-emr" onclick="repMode='emr';renderReportTab()" class="px-3 py-1.5 rounded-lg font-bold text-slate-600">ملخص EMR</button>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="copyReport()" class="px-3.5 py-2 rounded-xl bg-slate-100 font-bold text-navy">📋 نسخ النص</button>
+          <button onclick="window.print()" class="px-4 py-2 rounded-xl bg-tealmed text-white font-extrabold">🖨️ طباعة / PDF</button>
+        </div>
+      </div>
+      <div id="report-container" class="bg-white rounded-2xl shadow-sm border p-6 space-y-4"></div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. CORE UTILITIES & XSS SANITIZATION
+    // =========================================================================
+    function esc(v) {
+      return String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+    function normAr(s) {
+      return String(s || '').toLowerCase()
+        .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+        .replace(/[\u064B-\u065F]/g, '').trim();
+    }
+    function addDays(iso, days) {
+      if (!iso) return '';
+      const d = new Date(iso + 'T00:00:00');
+      if (isNaN(d.getTime())) return '';
+      d.setDate(d.getDate() + Math.round(days));
+      return d.toISOString().split('T')[0];
+    }
+    function padArr(arr, len, minV = 0, maxV = 100) {
+      const out = Array(len).fill(null);
+      if (Array.isArray(arr)) {
+        for (let i = 0; i < Math.min(arr.length, len); i++) {
+          const v = arr[i];
+          out[i] = (typeof v === 'number' && !isNaN(v) && v >= minV && v <= maxV) ? v : null;
+        }
+      }
+      return out;
+    }
+    function safeObj(v) {
+      return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+    }
+
+    // =========================================================================
+    // 2. INDEXEDDB STORAGE (WITH TIMEOUT & LOCALSTORAGE FALLBACK)
+    // =========================================================================
+    const DB_NAME = 'PT_Clinic_V11_Verified_DB';
+    const LS_FALLBACK_KEY = 'pt_v11_fallback_store';
+    let idb = null;
+    let useLocalFallback = false;
+
+    function openDB() {
+      return new Promise((res, rej) => {
+        if (!window.indexedDB) { useLocalFallback = true; return rej(new Error('No IDB')); }
+        let settled = false;
+        const timer = setTimeout(() => {
+          if (!settled) { settled = true; useLocalFallback = true; rej(new Error('IDB Timeout')); }
+        }, 1500);
+        try {
+          const r = indexedDB.open(DB_NAME, 1);
+          r.onupgradeneeded = e => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains('patients')) db.createObjectStore('patients', { keyPath: 'fileId' });
+            if (!db.objectStoreNames.contains('doctors')) db.createObjectStore('doctors', { keyPath: 'id' });
+          };
+          r.onsuccess = e => { if (!settled) { settled = true; clearTimeout(timer); idb = e.target.result; res(idb); } };
+          r.onerror = e => { if (!settled) { settled = true; clearTimeout(timer); useLocalFallback = true; rej(e.target.error); } };
+        } catch (err) {
+          if (!settled) { settled = true; clearTimeout(timer); useLocalFallback = true; rej(err); }
+        }
+      });
+    }
+    function readLsFallback() {
+      try { return JSON.parse(localStorage.getItem(LS_FALLBACK_KEY) || '{"patients":[],"doctors":[]}'); } catch (e) { return { patients: [], doctors: [] }; }
+    }
+    function writeLsFallback(st, obj) {
+      try {
+        const d = readLsFallback();
+        if (!Array.isArray(d[st])) d[st] = [];
+        const keyField = st === 'patients' ? 'fileId' : 'id';
+        const idx = d[st].findIndex(x => x[keyField] === obj[keyField]);
+        if (idx >= 0) d[st][idx] = obj; else d[st].unshift(obj);
+        localStorage.setItem(LS_FALLBACK_KEY, JSON.stringify(d));
+      } catch (e) {}
+    }
+    const dbGetAll = st => new Promise(res => {
+      if (!idb || useLocalFallback) return res(readLsFallback()[st] || []);
+      try {
+        const r = idb.transaction(st, 'readonly').objectStore(st).getAll();
+        r.onsuccess = () => res(r.result || []);
+        r.onerror = () => res(readLsFallback()[st] || []);
+      } catch (e) { res(readLsFallback()[st] || []); }
+    });
+    const dbPut = (st, obj) => new Promise(res => {
+      writeLsFallback(st, obj);
+      if (!idb || useLocalFallback) return res(true);
+      try {
+        const tx = idb.transaction(st, 'readwrite');
+        tx.objectStore(st).put(obj);
+        tx.oncomplete = () => res(true);
+        tx.onerror = () => res(false);
+      } catch (e) { res(false); }
+    });
+
+    // =========================================================================
+    // 3. VALIDATED CLINICAL CATALOGS (OFFICIAL BILINGUAL WORDING)
+    // =========================================================================
+    const TABS = [
+      '1. سجل المرضى', '2. البيانات والألم', '3. العمود الفقري', '4. المفاصل الطرفية',
+      '5. التقييمات التخصصية', '6. الخطة العلاجية', '7. الجلسات والتطور', '8. التحويلات و QA', '9. التقرير الموحد'
+    ];
+
+    const CHRONIC = ['السكري (Diabetes)', 'ارتفاع الضغط (HTN)', 'هشاشة العظام (Osteoporosis)', 'منظم ضربات القلب (Pacemaker)', 'أدوية سيولة (Anticoagulants)', 'الحمل (Pregnancy)', 'تاريخ أورام (Malignancy)'];
+    const AGG_LIST = ['الجلوس الطويل (Prolonged Sitting)', 'الوقوف (Standing)', 'المشي (Walking)', 'الانحناء للأمام (Flexion)', 'صعود الدرج (Stairs)', 'الجري/القفز (Running/Jumping)'];
+    const EASE_LIST = ['الراحة (Rest)', 'المشي الخفيف (Light Walk)', 'الكمادات الدافئة (Heat)', 'الثلج (Ice)', 'التمدد (Stretching)'];
+    const RED_FLAGS = [
+      'ألم ليلي مستمر لا يهدأ بالراحة (Unremitting Night Pain)',
+      'فقدان وزن غير مبرر أو حرارة (Unexplained Weight Loss / Fever)',
+      'خدر منطقة السرج أو فقدان التحكم بالإخراج (Cauda Equina Signs)',
+      'ضعف عصبي متسارع / هبوط قدم (Progressive Neuro Deficit)',
+      'صدمة قوية حديثة / اشتباه كسر (Trauma / Fracture Risk)'
+    ];
+    const SYMS = [
+      { id: 'sharp', label: 'ألم حاد (Sharp)', color: '#DC2626' },
+      { id: 'tingling', label: 'تنميل (Tingling)', color: '#7C3AED' },
+      { id: 'burning', label: 'حارق (Burning)', color: '#EA580C' },
+      { id: 'tightness', label: 'شد عضلي (Tightness)', color: '#0284C7' }
+    ];
+
+    // Spine Catalogs (Unified in Tab 3)
+    const SPINE_REG = {
+      cervical: {
+        rom: [['ثني (Flexion)', 50], ['مد (Extension)', 60], ['ميل يمين (R Side Bend)', 45], ['ميل يسار (L Side Bend)', 45], ['دوران يمين (R Rot)', 80], ['دوران يسار (L Rot)', 80]],
+        tests: ["Spurling's Test (Radiculopathy)", 'Distraction Test', 'ULTT1 (Median Nerve)', 'Sharp-Purser / Alar Ligament'],
+        mdtMoves: ['RET (Retraction)', 'RET+EXT Sitting', 'RET+EXT Lying', 'Lat Flex R', 'Lat Flex L', 'Rotation R/L', 'Flexion']
+      },
+      thoracic: {
+        rom: [['ثني صدري (Flexion)', 35], ['مد صدري (Extension)', 25], ['دوران يمين (R Rot)', 35], ['دوران يسار (L Rot)', 35]],
+        tests: ['Slump Test', 'Rib Springing Test', 'Thoracic Quadrant Test'],
+        mdtMoves: ['RET', 'EXT Sitting', 'Rotation R', 'Rotation L', 'Flexion']
+      },
+      lumbar: {
+        rom: [['ثني (Flexion)', 60], ['مد (Extension)', 25], ['ميل يمين (R Side Bend)', 25], ['ميل يسار (L Side Bend)', 25], ['دوران (Rotation)', 30]],
+        tests: ['Straight Leg Raise (SLR)', 'Slump Test', 'FABER / Gaenslen (SIJ)', "Kemp's Test (Facet)", 'Prone Instability Test'],
+        mdtMoves: ['FIS (Flexion Standing)', 'EIS (Extension Standing)', 'FIL (Flexion Lying)', 'EIL (Extension Lying)', 'SGIS-R', 'SGIS-L', 'Sustained Extension']
+      }
+    };
+
+    // Peripheral 8 Joints (Tab 4)
+    const PERIPH_CAT = {
+      shoulder: { name: 'الكتف (Shoulder)', rom: [['ثني Flexion', 180], ['مد Extension', 60], ['إبعاد Abduction', 180], ['دوران خارجي ER', 90], ['دوران داخلي IR', 70]], mmt: ['الدالية Deltoid', 'فوق الشوكة Supraspinatus', 'المدورة الخارجية ER', 'تحت الكتف Subscapularis'], tests: ['Neer Impingement', 'Hawkins-Kennedy', 'Empty Can (Jobe)', 'Apprehension & Relocation'] },
+      elbow: { name: 'الكوع (Elbow)', rom: [['ثني Flexion', 150], ['نقص فرد Ext Lag', 0], ['استلقاء Supination', 80], ['كب Pronation', 80]], mmt: ['ذات الرأسين Biceps', 'ثلاثية الرؤوس Triceps', 'باسطات الساعد'], tests: ["Cozen's Test", "Golfer's Elbow", 'Valgus/Varus Stress'] },
+      wrist: { name: 'الرسغ والكف (Wrist)', rom: [['ثني Flexion', 80], ['مد Extension', 70], ['انحراف كعبري RD', 20], ['انحراف زندي UD', 30]], mmt: ['مثنيات الرسغ', 'باسطات الرسغ', 'قوة القبضة Grip'], tests: ["Phalen's Test", "Tinel's Sign", "Finkelstein's Test", 'TFCC Load'] },
+      fingers: { name: 'أصابع اليد (Hand/Fingers)', rom: [['ثني MCP', 90], ['ثني PIP', 100], ['ثني DIP', 80]], mmt: ['مثنيات الأصابع FDP/FDS', 'باسطات الأصابع EDC', 'العضلات الداخلية Intrinsics'], tests: ['1st CMC Grind', 'Trigger Finger'] },
+      hip: { name: 'الورك/الفخذ (Hip)', rom: [['ثني Flexion', 120], ['مد Extension', 30], ['إبعاد Abduction', 45], ['تقريب Adduction', 30], ['دوران خارجي ER', 45], ['دوران داخلي IR', 45]], mmt: ['مثنيات الفخذ Iliopsoas', 'الألوية الكبرى Glute Max', 'الألوية الوسطى Glute Med', 'الضامة Adductors'], tests: ['FADIR (FAI)', 'FABER (Patrick)', 'Thomas Test', 'Trendelenburg'] },
+      knee: { name: 'الركبة (Knee)', rom: [['ثني Flexion', 135], ['نقص فرد Ext Lag', 0]], mmt: ['الرباعية Quadriceps', 'الخلفية Hamstrings'], tests: ['Lachman (ACL)', 'McMurray / Thessaly', 'Valgus/Varus (MCL/LCL)', 'Sweep Test (Effusion)'] },
+      ankle: { name: 'الكاحل (Ankle)', rom: [['ثني ظهري DF', 20], ['ثني أخمصي PF', 50], ['انقلاب داخلي Inv', 35], ['انقلاب خارجي Ev', 15]], mmt: ['الظنبوبية الأمامية TA', 'السمانة Gastroc/Soleus', 'الشظوية Peroneals'], tests: ['Anterior Drawer (ATFL)', 'Thompson (Achilles)', 'Windlass', 'Ottawa Rules'] },
+      toes: { name: 'أصابع القدم (Toes)', rom: [['مد 1st MTP', 70], ['ثني الكبير', 45]], mmt: ['باسطة الكبير EHL', 'مثنية الكبير FHL'], tests: ["Mulder's Click", 'MTP Drawer'] }
+    };
+
+    // Validated Outcome Measures Data
+    const ODI_SECS = [
+      { t: '1. شدة الألم (Pain Intensity)', o: ['0: لا ألم حالياً (None)', '1: خفيف جداً (Very mild)', '2: متوسط (Moderate)', '3: شديد إلى حد ما (Fairly severe)', '4: شديد جداً (Very severe)', '5: أسوأ ألم يُتخيل (Worst imaginable)'] },
+      { t: '2. العناية الشخصية (Personal Care)', o: ['0: طبيعي بلا ألم إضافي', '1: طبيعي مع ألم إضافي', '2: مؤلم وبطيء وحذر', '3: أحتاج بعض المساعدة', '4: أحتاج مساعدة يومية', '5: عاجز وأبقى بالسرير'] },
+      { t: '3. رفع الأشياء (Lifting)', o: ['0: أوزان ثقيلة بلا ألم', '1: ثقيلة لكن تزيد الألم', '2: من مستوى طاولة فقط', '3: خفيفة-متوسطة من طاولة', '4: خفيفة جداً فقط', '5: لا أستطيع رفع أي شيء'] },
+      { t: '4. المشي (Walking)', o: ['0: أي مسافة بلا ألم', '1: أقل من 1.6 كم (1 mile)', '2: أقل من 400 م (1/4 mile)', '3: أقل من 100 م', '4: بعصا أو عكازات فقط', '5: بالسرير معظم الوقت'] },
+      { t: '5. الجلوس (Sitting)', o: ['0: أي كرسي للمدة المرغوبة', '1: كرسيي المفضل فقط', '2: لا يتجاوز ساعة', '3: لا يتجاوز نصف ساعة', '4: لا يتجاوز 10 دقائق', '5: يمنع الجلوس نهائياً'] },
+      { t: '6. الوقوف (Standing)', o: ['0: بلا ألم إضافي', '1: مع ألم إضافي', '2: لا يتجاوز ساعة', '3: لا يتجاوز نصف ساعة', '4: لا يتجاوز 10 دقائق', '5: يمنع الوقوف نهائياً'] },
+      { t: '7. النوم (Sleeping)', o: ['0: لا يتأثر بالألم', '1: يتقطع أحياناً', '2: أقل من 6 ساعات', '3: أقل من 4 ساعات', '4: أقل من ساعتين', '5: يمنع النوم نهائياً'] },
+      { t: '8. الحياة الزوجية — اختياري (Sex Life)', o: ['0: طبيعية بلا ألم', '1: طبيعية مع ألم إضافي', '2: شبه طبيعية ومؤلمة', '3: مقيدة بشدة', '4: شبه معدومة', '5: يمنعها الألم تماماً'] },
+      { t: '9. الحياة الاجتماعية (Social Life)', o: ['0: طبيعية بلا ألم', '1: طبيعية وتزيد الألم', '2: تقيد الأنشطة الرياضية فقط', '3: قيدت خروجي المتكرر', '4: اقتصرت على المنزل', '5: لا حياة اجتماعية'] },
+      { t: '10. السفر والتنقل (Travelling)', o: ['0: أي مكان بلا ألم', '1: أي مكان مع ألم', '2: رحلات > ساعتين بصعوبة', '3: رحلات < ساعة', '4: رحلات ضرورية < 30 د', '5: للعلاج فقط'] }
+    ];
+    const NDI_SECS = [
+      { t: '1. شدة ألم الرقبة (Pain Intensity)', o: ['0: لا ألم', '1: خفيف جداً', '2: متوسط', '3: شديد إلى حد ما', '4: شديد جداً', '5: أسوأ ألم يُتخيل'] },
+      { t: '2. العناية الشخصية (Personal Care)', o: ['0: طبيعي بلا ألم', '1: طبيعي مع ألم إضافي', '2: مؤلم وبطيء وحذر', '3: بعض المساعدة', '4: مساعدة يومية', '5: عاجز'] },
+      { t: '3. رفع الأشياء (Lifting)', o: ['0: ثقيلة بلا ألم', '1: ثقيلة مع ألم', '2: من مستوى طاولة', '3: خفيفة-متوسطة', '4: خفيفة جداً', '5: لا أستطيع'] },
+      { t: '4. القراءة (Reading)', o: ['0: كما أشاء بلا ألم', '1: بألم خفيف', '2: بألم متوسط', '3: مقيد لألم متوسط', '4: بالكاد أقرأ', '5: لا أستطيع القراءة'] },
+      { t: '5. الصداع (Headaches)', o: ['0: لا يوجد', '1: خفيف ونادر', '2: متوسط ونادر', '3: متوسط ومتكرر', '4: شديد ومتكرر', '5: مستمر طوال الوقت'] },
+      { t: '6. التركيز (Concentration)', o: ['0: كامل بلا صعوبة', '1: صعوبة خفيفة', '2: صعوبة متوسطة', '3: صعوبة كبيرة', '4: صعوبة بالغة', '5: لا أستطيع التركيز'] },
+      { t: '7. العمل (Work)', o: ['0: بلا قيود', '1: عملي المعتاد فقط', '2: معظم عملي المعتاد', '3: لا أؤدي عملي المعتاد', '4: بالكاد أعمل', '5: لا أستطيع العمل'] },
+      { t: '8. القيادة — اختياري (Driving)', o: ['0: بلا ألم', '1: بألم خفيف', '2: بألم متوسط', '3: مقيد لألم متوسط', '4: بالكاد أقود', '5: لا أستطيع القيادة'] },
+      { t: '9. النوم (Sleeping)', o: ['0: طبيعي', '1: أرق < 1 ساعة', '2: أرق 1–2 ساعة', '3: أرق 2–3 ساعات', '4: أرق 3–5 ساعات', '5: أرق 5–7 ساعات'] },
+      { t: '10. الأنشطة الترفيهية (Recreation)', o: ['0: كلها بلا ألم', '1: كلها مع بعض الألم', '2: معظمها', '3: القليل منها', '4: بالكاد أمارسها', '5: لا أستطيع'] }
+    ];
+
+    const QUICKDASH_ITEMS = [
+      { q: '1. فتح برطمان محكم الإغلاق (Open tight jar)', sc: ['1: لا صعوبة', '2: خفيفة', '3: متوسطة', '4: شديدة', '5: عاجز'] },
+      { q: '2. أعمال منزلية شاقة (Heavy household chores)', sc: ['1: لا صعوبة', '2: خفيفة', '3: متوسطة', '4: شديدة', '5: عاجز'] },
+      { q: '3. حمل حقيبة تسوق (Carry shopping bag)', sc: ['1: لا صعوبة', '2: خفيفة', '3: متوسطة', '4: شديدة', '5: عاجز'] },
+      { q: '4. غسل الظهر (Wash your back)', sc: ['1: لا صعوبة', '2: خفيفة', '3: متوسطة', '4: شديدة', '5: عاجز'] },
+      { q: '5. استخدام السكين لتقطيع الطعام (Use knife)', sc: ['1: لا صعوبة', '2: خفيفة', '3: متوسطة', '4: شديدة', '5: عاجز'] },
+      { q: '6. أنشطة ترفيهية بقوة بالذراع (Forceful recreation)', sc: ['1: لا صعوبة', '2: خفيفة', '3: متوسطة', '4: شديدة', '5: عاجز'] },
+      { q: '7. التداخل مع الأنشطة الاجتماعية (Social interference)', sc: ['1: أبداً', '2: قليلاً', '3: متوسط', '4: كثيراً', '5: بشدة'] },
+      { q: '8. تقييد العمل أو الأنشطة اليومية (Work/ADL limit)', sc: ['1: غير مقيد', '2: قليلاً', '3: متوسط', '4: كثيراً', '5: عاجز'] },
+      { q: '9. شدة ألم الذراع/الكتف/اليد (Arm/shoulder/hand pain)', sc: ['1: لا يوجد', '2: خفيف', '3: متوسط', '4: شديد', '5: بالغ'] },
+      { q: '10. التنميل أو الوخز (Tingling / pins & needles)', sc: ['1: لا يوجد', '2: خفيف', '3: متوسط', '4: شديد', '5: بالغ'] },
+      { q: '11. صعوبة النوم بسبب الألم (Sleep difficulty)', sc: ['1: لا صعوبة', '2: خفيفة', '3: متوسطة', '4: شديدة', '5: لا أنام'] }
+    ];
+    const SPADI_ITEMS = [
+      { sub: 'Pain', q: '1. أشد درجة ألم بالكتف (At its worst)' }, { sub: 'Pain', q: '2. الاستلقاء على الجانب المصاب (Lying on involved side)' },
+      { sub: 'Pain', q: '3. مد اليد لرف مرتفع (Reaching high shelf)' }, { sub: 'Pain', q: '4. لمس خلف الرقبة (Touching back of neck)' },
+      { sub: 'Pain', q: '5. الدفع بالذراع المصابة (Pushing with involved arm)' },
+      { sub: 'Dis', q: '6. غسل الشعر (Washing hair)' }, { sub: 'Dis', q: '7. غسل الظهر (Washing back)' },
+      { sub: 'Dis', q: '8. ارتداء قميص عبر الرأس (Putting on undershirt)' }, { sub: 'Dis', q: '9. ارتداء قميص بأزرار أمامية (Button-down shirt)' },
+      { sub: 'Dis', q: '10. ارتداء البنطال (Putting on pants)' }, { sub: 'Dis', q: '11. وضع غرض على رف مرتفع (Object on high shelf)' },
+      { sub: 'Dis', q: '12. حمل غرض 4.5 كجم (Carrying 10 lbs)' }, { sub: 'Dis', q: '13. إخراج شيء من الجيب الخلفي (Back pocket)' }
+    ];
+    const LEFS_ITEMS = [
+      '1. الأعمال المعتادة/المنزلية (Usual work/housework)', '2. الهوايات والأنشطة الرياضية (Hobbies/sport)', '3. دخول/خروج البانيو (Bath)',
+      '4. المشي بين الغرف (Walking between rooms)', '5. ارتداء الحذاء والجوارب (Shoes/socks)', '6. القرفصاء (Squatting)',
+      '7. رفع حقيبة من الأرض (Lifting from floor)', '8. أنشطة منزلية خفيفة (Light home activities)', '9. أنشطة منزلية شاقة (Heavy home activities)',
+      '10. الصعود والنزول من السيارة (Car in/out)', '11. المشي 200م (Walk 2 blocks)', '12. المشي 1.6 كم (Walk 1 mile)',
+      '13. صعود/نزول 10 درجات (10 stairs)', '14. الوقوف ساعة (Standing 1 hr)', '15. الجلوس ساعة (Sitting 1 hr)',
+      '16. الجري على أرض مستوية (Running even ground)', '17. الجري على أرض غير مستوية (Running uneven)', '18. الانعطاف الحاد بالجري (Sharp turns)',
+      '19. القفز على قدم واحدة (Hopping)', '20. التقلب في السرير (Rolling in bed)'
+    ];
+    const LEFS_SCALE = ['0: عجز', '1: كبيرة', '2: متوسطة', '3: بسيطة', '4: لا صعوبة'];
+    const KOOS_JR_ITEMS = [
+      '1. التيبس صباحاً (Morning stiffness)', '2. الألم عند الالتفاف على الركبة (Twisting/pivoting)', '3. الألم عند فرد الركبة بالكامل (Straightening fully)',
+      '4. الألم بصعود/نزول الدرج (Stairs)', '5. الألم بالوقوف منتصباً (Standing upright)', '6. صعوبة النهوض من الجلوس (Rising from sitting)', '7. الانحناء للأرض (Bending to floor)'
+    ];
+    const KOOS_JR_SCALE = ['0: لا يوجد', '1: خفيف', '2: متوسط', '3: شديد', '4: بالغ'];
+    const KOOS_JR_TABLE = [100.0, 91.975, 84.600, 79.914, 76.332, 73.342, 70.704, 68.284, 65.994, 63.776, 61.583, 59.381, 57.140, 54.840, 52.465, 50.012, 47.487, 44.905, 42.281, 39.625, 36.931, 34.174, 31.307, 28.251, 24.875, 20.941, 15.939, 8.291, 0.0];
+
+    // Exact Published Webster & Feller (2018) Short Version of ACL-RSI (6 items)
+    const ACL_RSI_6 = [
+      { q: '1. هل تشعر بالتوتر عند ممارسة رياضتك؟ (Are you nervous about playing your sport?)', low: '0: متوتر جداً', high: '100: غير متوتر' },
+      { q: '2. هل تجد أنه من المحبط الاضطرار لمراعاة ركبتك في رياضتك؟ (Do you find it frustrating to consider your knee?)', low: '0: محبط جداً', high: '100: غير محبط' },
+      { q: '3. هل تخاف من تكرار إصابة ركبتك عند ممارسة رياضتك؟ (Are you fearful of reinjuring your knee?)', low: '0: خائف جداً', high: '100: لا خوف' },
+      { q: '4. هل أنت واثق أنك تستطيع اللعب دون القلق على ركبتك؟ (Confident you can play without concern for your knee?)', low: '0: غير واثق', high: '100: واثق تماماً' },
+      { q: '5. هل أنت واثق من قدرتك على الأداء بمستواك الرياضي السابق؟ (Confident you can perform at previous level?)', low: '0: غير واثق', high: '100: واثق تماماً' },
+      { q: '6. هل تعتقد أنه من المحتمل تكرار إصابة ركبتك بالرياضة؟ (Do you think you are likely to reinjure your knee?)', low: '0: محتمل جداً', high: '100: غير محتمل' }
+    ];
+
+    const DHI_25 = [
+      { c: 'P', q: '1. النظر للأعلى (Looking up)' }, { c: 'E', q: '2. الشعور بالإحباط (Frustrated)' }, { c: 'F', q: '3. تقييد السفر (Restrict travel)' }, { c: 'P', q: '4. ممرات السوبرماركت (Supermarket aisle)' }, { c: 'F', q: '5. دخول/خروج السرير (In/out of bed)' },
+      { c: 'F', q: '6. تقييد الأنشطة الاجتماعية (Social activities)' }, { c: 'F', q: '7. صعوبة القراءة (Reading)' }, { c: 'P', q: '8. أنشطة طموحة/رياضة (Ambitious activities)' }, { c: 'E', q: '9. الخوف من الخروج وحدك (Leave home alone)' }, { c: 'E', q: '10. الحرج أمام الآخرين (Embarrassed)' },
+      { c: 'P', q: '11. حركات الرأس السريعة (Quick head movements)' }, { c: 'F', q: '12. تجنب المرتفعات (Avoid heights)' }, { c: 'P', q: '13. التقلب بالسرير (Turning in bed)' }, { c: 'F', q: '14. الأعمال المنزلية الشاقة (Strenuous housework)' }, { c: 'E', q: '15. خشية الظن بعدم الاتزان (Appear intoxicated)' },
+      { c: 'F', q: '16. المشي بمفردك خارجاً (Walk alone)' }, { c: 'P', q: '17. المشي على الرصيف (Sidewalk)' }, { c: 'E', q: '18. صعوبة التركيز (Concentrate)' }, { c: 'F', q: '19. المشي في الظلام (Walk in dark)' }, { c: 'E', q: '20. الخوف من البقاء وحدك (Stay home alone)' },
+      { c: 'E', q: '21. الشعور بالإعاقة (Feel handicapped)' }, { c: 'E', q: '22. توتر العلاقات الأسرية (Stress on relationships)' }, { c: 'E', q: '23. الشعور بالاكتئاب (Depressed)' }, { c: 'F', q: '24. التداخل مع العمل/المنزل (Job/home responsibilities)' }, { c: 'P', q: '25. الانحناء للأمام (Bending over)' }
+    ];
+    const BBS_14 = [
+      '1. الوقوف من الجلوس (Sit to stand)', '2. الوقوف دون دعم دقيقتين (Stand unsupported)', '3. الجلوس دون سند دقيقتين (Sit unsupported)', '4. الجلوس من الوقوف (Stand to sit)',
+      '5. الانتقال بين كرسيين (Transfers)', '6. الوقوف بعيون مغلقة 10ث (Eyes closed)', '7. الوقوف بقدمين ملتصقتين (Feet together)', '8. الوصول للأمام واقفاً (Reach forward)',
+      '9. التقاط غرض من الأرض (Pick up object)', '10. الالتفات خلف الكتفين (Look behind)', '11. الدوران 360° (Turn 360°)', '12. القدم بالتناوب على درجة (Alternate foot on stool)',
+      '13. الوقوف تاندم (Tandem stance)', '14. الوقوف على ساق واحدة (Single leg stance)'
+    ];
+    const BBS_SCALE = ['0: عاجز', '1: مساعدة', '2: إشراف', '3: بحذر', '4: آمن'];
+
+    const MODS_CAT = [
+      { id: 'tens', name: 'TENS (80-120Hz | 15–20 د)', conflict: 'منظم ضربات القلب (Pacemaker)' },
+      { id: 'us', name: 'Ultrasound (1/3MHz | 5–8 د)', conflict: 'تاريخ أورام (Malignancy)' },
+      { id: 'eswt', name: 'Shockwave ESWT (2000 صدمة)', conflict: 'أدوية سيولة (Anticoagulants)' },
+      { id: 'nmes', name: 'NMES (35-50Hz | تقوية)', conflict: 'منظم ضربات القلب (Pacemaker)' },
+      { id: 'thermal', name: 'Cryotherapy / Heat (15–20 د)', conflict: '' }
+    ];
+    const MAN_CAT = [
+      { id: 'mob', name: 'Maitland / Mulligan Mobilization' },
+      { id: 'mfr', name: 'Myofascial / Trigger Point Release' },
+      { id: 'dn', name: 'Dry Needling (الإبر الجافة)', conflict: 'أدوية سيولة (Anticoagulants)' },
+      { id: 'neural', name: 'Neural Mobilization (Sliders)' }
+    ];
+
+    const CHANGE_BENCHMARKS = {
+      ODI:       { dir: 'lower',  mcid: 10, mdc: 12.8, unit: '%' },
+      NDI:       { dir: 'lower',  mcid: 10, mdc: 10,   unit: '%' },
+      SPADI:     { dir: 'lower',  mcid: 10, mdc: 18,   unit: '%' },
+      QuickDASH: { dir: 'lower',  mcid: 11, mdc: 11,   unit: '%' },
+      LEFS:      { dir: 'higher', mcid: 9,  mdc: 9,    unit: 'نقطة' },
+      KOOS:      { dir: 'higher', mcid: 10, mdc: 11,   unit: 'نقطة' }
+    };
+
+    // =========================================================================
+    // 4. VALIDATED PSYCHOMETRIC SCORING ENGINE (PURE FUNCTIONS)
+    // =========================================================================
+    function scoreOdiNdi(arr, type) {
+      const ans = (arr || []).filter(v => typeof v === 'number' && v >= 0 && v <= 5);
+      if (!ans.length) return { answered: 0, total: 10, sum: 0, max: 50, pct: null, valid: false, label: 'لم يُعبّأ (Not Assessed)' };
+      const sum = ans.reduce((a, b) => a + b, 0);
+      const max = ans.length * 5;
+      const pct = Math.round((sum / max) * 1000) / 10;
+      const valid = ans.length >= 8;
+      if (!valid) return { answered: ans.length, total: 10, sum, max, pct, valid: false, label: `غير مكتمل (${ans.length}/10 — يلزم ≥8 أقسام)` };
+      let label = '';
+      if (type === 'odi') {
+        label = pct <= 20 ? 'إعاقة بسيطة (Minimal)' : pct <= 40 ? 'إعاقة متوسطة (Moderate)' : pct <= 60 ? 'إعاقة شديدة (Severe)' : pct <= 80 ? 'إعاقة بالغة (Crippled)' : 'طريح الفراش (Bed-bound)';
+      } else {
+        label = pct <= 8 ? 'لا توجد إعاقة (None)' : pct <= 28 ? 'إعاقة خفيفة (Mild)' : pct <= 48 ? 'إعاقة متوسطة (Moderate)' : pct <= 68 ? 'إعاقة شديدة (Severe)' : 'إعاقة كاملة (Complete)';
+      }
+      if (ans.length < 10) label += ` [${ans.length}/10 أقسام]`;
+      return { answered: ans.length, total: 10, sum, max, pct, valid: true, label };
+    }
+
+    // FIXED SPADI: Equal 50/50 weight of Pain% (5 items) and Disability% (8 items) without double rounding
+    function scoreSpadi(arr) {
+      const a = Array.isArray(arr) ? arr : [];
+      const pAns = a.slice(0, 5).filter(v => typeof v === 'number' && v >= 0 && v <= 10);
+      const dAns = a.slice(5, 13).filter(v => typeof v === 'number' && v >= 0 && v <= 10);
+      const totalAns = pAns.length + dAns.length;
+      if (!totalAns) return { answered: 0, valid: false, painPct: null, disPct: null, totalPct: null, text: 'SPADI: لم يُعبّأ' };
+      const painValid = pAns.length >= 4;
+      const disValid = dAns.length >= 6;
+      const totalMissing = 13 - totalAns;
+      const painRaw = pAns.length ? (pAns.reduce((x, y) => x + y, 0) / (pAns.length * 10)) * 100 : null;
+      const disRaw = dAns.length ? (dAns.reduce((x, y) => x + y, 0) / (dAns.length * 10)) * 100 : null;
+      const painPct = painRaw !== null ? Math.round(painRaw * 10) / 10 : null;
+      const disPct = disRaw !== null ? Math.round(disRaw * 10) / 10 : null;
+      if (!painValid || !disValid || totalMissing > 2) {
+        return { answered: totalAns, valid: false, painPct, disPct, totalPct: null, text: `SPADI: غير مكتمل (ألم ${pAns.length}/5 ≥4 | إعاقة ${dAns.length}/8 ≥6 | المفقود ≤2)` };
+      }
+      const totalPct = Math.round(((painRaw + disRaw) / 2) * 10) / 10;
+      const sev = totalPct <= 20 ? 'خفيفة (Mild)' : totalPct <= 40 ? 'متوسطة (Moderate)' : totalPct <= 60 ? 'شديدة (Severe)' : 'بالغة (Very Severe)';
+      return { answered: totalAns, valid: true, painPct, disPct, totalPct, text: `SPADI: ${totalPct}% (Pain ${painPct}% + Dis ${disPct}% ÷ 2) — ${sev}` };
+    }
+
+    // Clinical difficulty tiers for LEFS 20 items (0=Easy, 1=Moderate, 2=Hard, 3=High-Demand)
+    const LEFS_DIFFICULTY_BANDS = [1, 2, 1, 0, 0, 2, 1, 0, 2, 1, 1, 2, 1, 1, 0, 3, 3, 3, 3, 0];
+
+    function scoreLefs(arr) {
+      const a = Array.isArray(arr) ? arr.slice(0, 20) : [];
+      const answeredIdx = [];
+      a.forEach((v, i) => { if (typeof v === 'number' && v >= 0 && v <= 4) answeredIdx.push(i); });
+      const n = answeredIdx.length;
+      if (!n) return { answered: 0, valid: false, score: null, imputed: 0, text: 'LEFS: لم يُعبّأ' };
+      if (n < 16) return { answered: n, valid: false, score: null, imputed: 0, text: `LEFS: غير مكتمل (${n}/20 — يلزم ≥16 بنداً)` };
+      const overallMean = answeredIdx.reduce((s, i) => s + a[i], 0) / n;
+      let total = 0, imputedCount = 0;
+      for (let i = 0; i < 20; i++) {
+        if (typeof a[i] === 'number' && a[i] >= 0 && a[i] <= 4) {
+          total += a[i];
+        } else {
+          const tier = LEFS_DIFFICULTY_BANDS[i];
+          const peerVals = [];
+          for (let j = 0; j < 20; j++) {
+            if (LEFS_DIFFICULTY_BANDS[j] === tier && typeof a[j] === 'number' && a[j] >= 0 && a[j] <= 4) peerVals.push(a[j]);
+          }
+          total += peerVals.length ? (peerVals.reduce((x, y) => x + y, 0) / peerVals.length) : overallMean;
+          imputedCount++;
+        }
+      }
+      const score = Math.round(total * 10) / 10;
+      const pct = Math.round((score / 80) * 100);
+      const lbl = score >= 61 ? 'وظيفة ممتازة' : score >= 41 ? 'وظيفة متوسطة' : 'قصور وظيفي';
+      const impTag = imputedCount > 0 ? ` [تعويض طبقي لـ ${imputedCount} بنود]` : '';
+      return { answered: n, valid: true, score, pct, imputed: imputedCount, text: `LEFS: ${score}/80 (${pct}%) — ${lbl}${impTag}` };
+    }
+
+    function scoreQuickDash(arr) {
+      const ans = (arr || []).filter(v => typeof v === 'number' && v >= 1 && v <= 5);
+      if (!ans.length) return { answered: 0, valid: false, score: null, text: 'QuickDASH: لم يُعبّأ' };
+      if (ans.length < 10) return { answered: ans.length, valid: false, score: null, text: `QuickDASH: غير مكتمل (${ans.length}/11 — يلزم ≥10)` };
+      const score = Math.round((((ans.reduce((a, b) => a + b, 0) / ans.length) - 1) * 25) * 10) / 10;
+      const lbl = score <= 25 ? 'خفيفة' : score <= 50 ? 'متوسطة' : 'شديدة';
+      return { answered: ans.length, valid: true, score, text: `QuickDASH: ${score}% — ${lbl}` };
+    }
+
+    function scoreKoosJr(arr) {
+      const ans = (arr || []).filter(v => typeof v === 'number' && v >= 0 && v <= 4);
+      if (!ans.length) return { answered: 0, valid: false, score: null, text: 'KOOS-JR: لم يُعبّأ' };
+      if (ans.length < 7) return { answered: ans.length, valid: false, score: null, text: `KOOS-JR: غير مكتمل (${ans.length}/7 — يلزم إكمال الـ 7)` };
+      const raw = ans.reduce((a, b) => a + b, 0);
+      const score = Math.round((KOOS_JR_TABLE[Math.min(28, Math.max(0, raw))] ?? 0) * 10) / 10;
+      return { answered: 7, valid: true, raw, score, text: `KOOS-JR: ${score}/100 (Raw ${raw}/28)` };
+    }
+
+    function scoreDhi(arr) {
+      let p = 0, e = 0, f = 0, n = 0;
+      DHI_25.forEach((it, i) => {
+        const v = (arr || [])[i];
+        if (v === 0 || v === 2 || v === 4) { n++; if (it.c === 'P') p += v; else if (it.c === 'E') e += v; else f += v; }
+      });
+      const total = p + e + f;
+      if (!n) return { p: 0, e: 0, f: 0, total: 0, answered: 0, valid: false, label: 'لم يُعبّأ' };
+      if (n < 25) return { p, e, f, total, answered: n, valid: false, label: `غير مكتمل (${n}/25)` };
+      const label = total === 0 ? 'لا توجد إعاقة دوار (No Handicap)' : total <= 30 ? 'إعاقة دوار ذاتية خفيفة (Mild)' : total <= 60 ? 'إعاقة دوار ذاتية متوسطة (Moderate)' : 'إعاقة دوار ذاتية شديدة (Severe Handicap)';
+      return { p, e, f, total, answered: 25, valid: true, label };
+    }
+
+    function scoreBbs(arr) {
+      const ans = (arr || []).filter(v => typeof v === 'number' && v >= 0 && v <= 4);
+      if (!ans.length) return { answered: 0, total: null, valid: false, caution: false, label: 'لم يُقيّم' };
+      const total = ans.reduce((a, b) => a + b, 0);
+      if (ans.length < 14) return { answered: ans.length, total, valid: false, caution: false, label: `غير مكتمل (${ans.length}/14 — ${total}/56)` };
+      const band = total >= 41 ? 'خطر منخفض (Low 41–56)' : total >= 21 ? 'خطر متوسط (Medium 21–40)' : 'خطر مرتفع (High 0–20)';
+      const caution = total < 45;
+      return { answered: 14, total, valid: true, caution, label: band + (caution && total >= 41 ? ' — ⚠ أقل من 45 (انتباه)' : '') };
+    }
+
+    function scoreAclRsi(arr) {
+      const ans = (arr || []).filter(v => typeof v === 'number' && v >= 0 && v <= 100);
+      if (!ans.length) return { answered: 0, avg: null, valid: false, label: 'لم يُقيّم' };
+      const avg = Math.round((ans.reduce((a, b) => a + b, 0) / ans.length) * 10) / 10;
+      if (ans.length < 6) return { answered: ans.length, avg, valid: false, label: `غير مكتمل (${ans.length}/6)` };
+      return { answered: 6, avg, valid: true, label: avg >= 65 ? 'مؤشر نفسي إيجابي (≥65% — مساعد وليس تصريحاً مستقلاً)' : 'جاهزية نفسية منخفضة (<65%)' };
+    }
+
+    function calcLsi(involved, uninvolved, lowerIsBetter = false) {
+      const inv = Number(involved), uni = Number(uninvolved);
+      if (!inv || !uni || inv <= 0 || uni <= 0) return null;
+      return Math.round(((lowerIsBetter ? (uni / inv) : (inv / uni)) * 100) * 10) / 10;
+    }
+
+    function interpretClinicalChange(metricKey, baseline, current) {
+      const cfg = CHANGE_BENCHMARKS[metricKey] || CHANGE_BENCHMARKS.ODI;
+      const b = Number(baseline), c = Number(current);
+      if (isNaN(b) || isNaN(c)) return { text: '—', cls: 'text-slate-400' };
+      const imp = Math.round((cfg.dir === 'lower' ? (b - c) : (c - b)) * 10) / 10;
+      if (imp < 0) return { text: `تراجع (${imp})`, cls: 'bg-red-100 text-red-700' };
+      if (imp >= cfg.mdc && imp >= cfg.mcid) return { text: `✓ تحسن حقيقي (+${imp} ≥ MDC & MCID)`, cls: 'bg-emerald-100 text-emerald-800' };
+      if (imp >= cfg.mcid) return { text: `تحسن سريري محتمل (+${imp} ≥ MCID < MDC)`, cls: 'bg-sky-100 text-sky-800' };
+      return { text: `ضمن خطأ القياس (+${imp})`, cls: 'bg-amber-100 text-amber-800' };
+    }
+
+    // =========================================================================
+    // 5. APP STATE & SCHEMA NORMALIZATION (ZERO NULL CRASHES)
+    // =========================================================================
+    let doctors = [];
+    let patients = [];
+    let activeDoctorId = '';
+    let activeFileId = '';
+    let activeEpId = '';
+    let currentTab = 0;
+    let regScope = 'all';
+    let activeSpineQ = 'odi', activePeriph = 'knee', activePeriphQ = 'lefs', activeSpecSub = 0, activeExPhase = 'p1', repMode = 'full';
+    let drawMode = 'point', activeSym = 'sharp', isDrawingLine = false, lineDraft = null;
+    let saveTimer = null;
+
+    function makeEpisode(num, diagnosis, doctorId) {
+      const spRom = {};
+      Object.keys(SPINE_REG).forEach(r => spRom[r] = SPINE_REG[r].rom.map(x => ({ move: x[0], normal: x[1], val: x[1] })));
+      const spTests = {};
+      Object.keys(SPINE_REG).forEach(r => spTests[r] = SPINE_REG[r].tests.map(t => ({ name: t, res: 'لم يُفحص' })));
+      const periph = {};
+      Object.keys(PERIPH_CAT).forEach(k => {
+        periph[k] = {
+          rom: PERIPH_CAT[k].rom.map(x => ({ move: x[0], normal: x[1], val: x[1] })),
+          mmt: PERIPH_CAT[k].mmt.map(m => ({ muscle: m, g: 5 })),
+          tests: PERIPH_CAT[k].tests.map(t => ({ name: t, res: 'لم يُفحص' }))
+        };
+      });
+      const mods = {}; MODS_CAT.forEach(m => mods[m.id] = { active: false, note: '' });
+      const man = {}; MAN_CAT.forEach(m => man[m.id] = { active: false, note: '' });
+
+      return {
+        id: 'ep_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+        label: `الحلقة ${num}`,
+        doctorId: doctorId || activeDoctorId || 'doc_1',
+        diagnosis: diagnosis || 'تقييم أولي جديد',
+        goal: '',
+        createdAt: new Date().toISOString().split('T')[0],
+        pain: { rest: 0, move: 0, agg: [], ease: [] },
+        bodyItems: [],
+        redFlags: [],
+        spine: {
+          region: 'lumbar',
+          rom: spRom,
+          neuro: { dermatomes: 'سليم (Intact)', myotomes: '5/5', reflexes: 'طبيعي (+2)' },
+          tests: spTests,
+          odi: Array(10).fill(null),
+          ndi: Array(10).fill(null),
+          mdt: { posture: 'جلوس مترهل (Slouched)', shift: 'بدون (None)', corr: 'لا تغيير (No Effect)', repeated: {}, classification: 'Derangement Syndrome', dp: '' }
+        },
+        periph,
+        periphQ: { quickdash: Array(11).fill(null), spadi: Array(13).fill(null), lefs: Array(20).fill(null), koosjr: Array(7).fill(null) },
+        sports: { shI: '', shU: '', thI: '', thU: '', chI: '', chU: '', t6I: '', t6U: '', qI: '', qU: '', landing: [], aclRsi: Array(6).fill(null) },
+        surgery: { proc: '', date: '', phase: 'المرحلة 1: الحماية (0–4 أسابيع)', precautions: '', swelling: '', goals: '', criteria: [], flags: [] },
+        vest: { avsConfirmed: false, hit: 'untested', nys: 'untested', skew: 'untested', hearing: 'untested', bppvTest: 'Dix-Hallpike يمين', bppvRes: 'لم يُفحص', bppvType: 'نوع الرأرأة: لا يوجد', bppvFat: 'التعب: قابل للتعب (Fatigable)', bppvLat: '', bppvDur: '', bppvInt: 'الشدة: خفيفة', bppvDir: '', dhi: Array(25).fill(null) },
+        balance: { falls: '0', aid: 'none', tug: '', sts: '', sls: '', ct4: '', bbs: Array(14).fill(null) },
+        plan: {
+          mods, man,
+          mdt: { enabled: false, classification: '', dp: '', note: '' },
+          programs: [],
+          exercises: {
+            p1: [{ name: 'انقباض ثابت (Isometrics)', dose: '3×10', active: false, note: '' }],
+            p2: [{ name: 'إطالات ومدى حركي موجه (Stretching & AROM)', dose: '3×30ث', active: false, note: '' }],
+            p3: [{ name: 'تقوية متدرجة (Progressive Resistance)', dose: '3×12', active: false, note: '' }],
+            p4: [{ name: 'بلايومتريك ووظيفة رياضية (Plyometrics)', dose: '3×8', active: false, note: '' }]
+          }
+        },
+        poc: { total: 10, freq: 2, start: new Date().toISOString().split('T')[0], baseNprs: 5, metric: 'ODI', baseFunc: 45, sessions: [] },
+        auditLog: [],
+        referrals: []
+      };
+    }
+
+    function normalizeEpisode(ep, i = 0) {
+      const src = safeObj(ep);
+      const base = makeEpisode(i + 1, src.diagnosis, src.doctorId);
+      const o = Object.assign({}, base, src);
+      o.pain = Object.assign({}, base.pain, safeObj(src.pain));
+      if (!Array.isArray(o.pain.agg)) o.pain.agg = [];
+      if (!Array.isArray(o.pain.ease)) o.pain.ease = [];
+      o.bodyItems = Array.isArray(src.bodyItems) ? src.bodyItems : [];
+      o.redFlags = Array.isArray(src.redFlags) ? src.redFlags : [];
+      o.spine = Object.assign({}, base.spine, safeObj(src.spine));
+      o.spine.rom = Object.assign({}, base.spine.rom, safeObj(src.spine?.rom));
+      o.spine.tests = Object.assign({}, base.spine.tests, safeObj(src.spine?.tests));
+      o.spine.odi = padArr(src.spine?.odi, 10, 0, 5);
+      o.spine.ndi = padArr(src.spine?.ndi, 10, 0, 5);
+      o.spine.mdt = Object.assign({}, base.spine.mdt, safeObj(src.spine?.mdt));
+      o.spine.mdt.repeated = safeObj(src.spine?.mdt?.repeated);
+      o.spine.neuro = Object.assign({}, base.spine.neuro, safeObj(src.spine?.neuro));
+      o.periph = Object.assign({}, base.periph, safeObj(src.periph));
+      o.periphQ = {
+        quickdash: padArr(src.periphQ?.quickdash, 11, 1, 5),
+        spadi: padArr(src.periphQ?.spadi, 13, 0, 10),
+        lefs: padArr(src.periphQ?.lefs, 20, 0, 4),
+        koosjr: padArr(src.periphQ?.koosjr, 7, 0, 4)
+      };
+      o.sports = Object.assign({}, base.sports, safeObj(src.sports));
+      o.sports.landing = Array.isArray(src.sports?.landing) ? src.sports.landing : [];
+      o.sports.aclRsi = padArr(src.sports?.aclRsi, 6, 0, 100);
+      o.surgery = Object.assign({}, base.surgery, safeObj(src.surgery));
+      o.surgery.criteria = Array.isArray(src.surgery?.criteria) ? src.surgery.criteria : [];
+      o.surgery.flags = Array.isArray(src.surgery?.flags) ? src.surgery.flags : [];
+      o.vest = Object.assign({}, base.vest, safeObj(src.vest));
+      o.vest.dhi = padArr(src.vest?.dhi, 25, 0, 4);
+      o.balance = Object.assign({}, base.balance, safeObj(src.balance));
+      o.balance.bbs = padArr(src.balance?.bbs, 14, 0, 4);
+      o.plan = Object.assign({}, base.plan, safeObj(src.plan));
+      o.plan.mods = Object.assign({}, base.plan.mods, safeObj(src.plan?.mods));
+      o.plan.man = Object.assign({}, base.plan.man, safeObj(src.plan?.man));
+      o.plan.mdt = Object.assign({}, base.plan.mdt, safeObj(src.plan?.mdt));
+      o.plan.programs = Array.isArray(src.plan?.programs) ? src.plan.programs : [];
+      o.plan.exercises = Object.assign({}, base.plan.exercises, safeObj(src.plan?.exercises));
+      o.poc = Object.assign({}, base.poc, safeObj(src.poc));
+      o.poc.sessions = Array.isArray(src.poc?.sessions) ? src.poc.sessions : [];
+      o.auditLog = Array.isArray(src.auditLog) ? src.auditLog : [];
+      o.referrals = Array.isArray(src.referrals) ? src.referrals : [];
+      return o;
+    }
+
+    function normalizePatient(p) {
+      const eps = Array.isArray(p?.episodes) && p.episodes.length ? p.episodes.map((e, i) => normalizeEpisode(e, i)) : [makeEpisode(1, 'تقييم جديد', activeDoctorId)];
+      return {
+        fileId: p?.fileId || nextFileId(),
+        name: p?.name || 'مراجع جديد',
+        phone: p?.phone || '',
+        age: p?.age || '',
+        gender: p?.gender || 'ذكر',
+        refMd: p?.refMd || '',
+        chronic: Array.isArray(p?.chronic) ? p.chronic : [],
+        updatedAt: p?.updatedAt || new Date().toISOString(),
+        episodes: eps
+      };
+    }
+
+    function ensureActive() {
+      let pt = patients.find(p => p.fileId === activeFileId);
+      if (!pt) {
+        if (!patients.length) {
+          pt = normalizePatient({ fileId: nextFileId(), name: 'مريض مسودة (Draft Patient)' });
+          patients.push(pt);
+          dbPut('patients', pt);
+        } else {
+          pt = patients[0];
+        }
+        activeFileId = pt.fileId;
+      }
+      let ep = pt.episodes.find(e => e.id === activeEpId);
+      if (!ep) { ep = pt.episodes[pt.episodes.length - 1]; activeEpId = ep.id; }
+      return { pt, ep };
+    }
+
+    function logAudit(action) {
+      const { ep } = ensureActive();
+      const doc = doctors.find(d => d.id === activeDoctorId)?.name || 'النظام';
+      ep.auditLog.unshift({ ts: new Date().toLocaleString('ar-SA'), doc, action });
+      if (ep.auditLog.length > 50) ep.auditLog.length = 50;
+    }
+
+    function saveAll(immediate = false) {
+      const { pt } = ensureActive();
+      pt.updatedAt = new Date().toISOString();
+      const st = document.getElementById('save-status');
+      if (st) st.textContent = '⏳ حفظ...';
+      if (saveTimer) clearTimeout(saveTimer);
+      const run = async () => {
+        await dbPut('patients', pt);
+        if (st) st.textContent = '● محفوظ تلقائياً';
+      };
+      if (immediate) run(); else saveTimer = setTimeout(run, 300);
+    }
+
+    // =========================================================================
+    // 6. BOOTSTRAP (IMMEDIATE UI RENDER + SAFE STORAGE LOAD — ZERO HANGS)
+    // =========================================================================
+    let appBooted = false;
+    async function bootApp() {
+      if (appBooted) return;
+      appBooted = true;
+
+      doctors = [
+        { id: 'doc_1', name: 'د. هشام العتيبي', spec: 'عمود فقري وإصابات رياضية', status: 'active' },
+        { id: 'doc_2', name: 'أ. سارة القحطاني', spec: 'عظام ودهليزي وتوازن', status: 'active' }
+      ];
+      activeDoctorId = doctors[0].id;
+      renderTabs();
+      renderDocSelectors();
+      initBodySvg('front');
+      initBodySvg('back');
+      switchTab(0);
+
+      try {
+        await openDB();
+        const storedDocs = await dbGetAll('doctors');
+        const storedPts = await dbGetAll('patients');
+        if (storedDocs.length) {
+          doctors = storedDocs;
+        } else {
+          for (const d of doctors) await dbPut('doctors', d);
+        }
+        patients = storedPts.map(normalizePatient);
+      } catch (e) {
+        const fb = readLsFallback();
+        if (fb.doctors && fb.doctors.length) doctors = fb.doctors;
+        if (fb.patients && fb.patients.length) patients = fb.patients.map(normalizePatient);
+      }
+
+      activeDoctorId = (doctors.find(d => d.status !== 'deleted') || doctors[0]).id;
+      renderDocSelectors();
+      if (patients.length) {
+        activeFileId = patients[0].fileId;
+        activeEpId = patients[0].episodes[patients[0].episodes.length - 1].id;
+      }
+      updateContextStrip();
+      switchTab(currentTab);
+    }
+
+    document.addEventListener('DOMContentLoaded', bootApp);
+    window.addEventListener('load', bootApp);
+    document.addEventListener('click', e => {
+      if (!e.target.closest('#global-search') && !e.target.closest('#global-search-res')) {
+        document.getElementById('global-search-res')?.classList.add('hidden');
+      }
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        document.getElementById('global-search-res')?.classList.add('hidden');
+        ['doctors-modal', 'new-pt-modal', 'transfer-doc-modal', 'backup-modal', 'publish-modal'].forEach(closeModal);
+      }
+    });
+
+    // =========================================================================
+    // 7. DOCTORS MANAGEMENT (SOFT-DELETE) & PATIENTS CRUD
+    // =========================================================================
+    function docBadgeHtml(docId) {
+      const d = doctors.find(x => x.id === docId);
+      if (!d) return '<span class="text-slate-400">غير محدد</span>';
+      return d.status === 'deleted'
+        ? `<span>${esc(d.name)} <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">طبيب سابق</span></span>`
+        : `<span class="font-bold">${esc(d.name)}</span>`;
+    }
+    function renderDocSelectors() {
+      const activeDocs = doctors.filter(d => d.status !== 'deleted');
+      const opts = activeDocs.map(d => `<option value="${d.id}">${esc(d.name)} — ${esc(d.spec)}</option>`).join('');
+      ['hdr-doc-sel', 'np-doc', 'transfer-doc-sel'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) { el.innerHTML = opts; el.value = activeDoctorId; }
+      });
+    }
+    function setActiveDoctor(id) { activeDoctorId = id; if (currentTab === 0) renderRegistry(); }
+    function openDoctorsModal() {
+      document.getElementById('doctors-manage-list').innerHTML = doctors.map((d, i) => {
+        const count = patients.filter(p => p.episodes.some(e => e.doctorId === d.id)).length;
+        const del = d.status === 'deleted';
+        return `<div class="border rounded-xl p-3 flex justify-between items-center ${del ? 'bg-slate-100 opacity-75' : 'bg-white'}">
+          <div><strong class="text-navy">${esc(d.name)}</strong> <span class="text-slate-500">(${esc(d.spec)})</span> ${del ? '<span class="text-red-600 font-bold">[مؤرشف — ملفاته محفوظة]</span>' : ''}<div class="text-[11px] text-tealmed">الملفات المرتبطة: ${count}</div></div>
+          ${del ? `<button onclick="toggleDocStatus(${i},'active')" class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold">استعادة</button>`
+                : `<button onclick="toggleDocStatus(${i},'deleted')" class="px-3 py-1 rounded-lg bg-red-50 text-red-600 border border-red-200 font-bold">أرشفة آمنة</button>`}
+        </div>`;
+      }).join('');
+      openModal('doctors-modal');
+    }
+    async function addDoctor() {
+      const name = document.getElementById('doc-add-name').value.trim();
+      const spec = document.getElementById('doc-add-spec').value.trim() || 'علاج طبيعي';
+      if (!name) return;
+      const d = { id: 'doc_' + Date.now(), name, spec, status: 'active' };
+      doctors.push(d); await dbPut('doctors', d);
+      document.getElementById('doc-add-name').value = ''; document.getElementById('doc-add-spec').value = '';
+      renderDocSelectors(); openDoctorsModal(); showToast(`تمت إضافة ${name}`);
+    }
+    async function toggleDocStatus(idx, st) {
+      const activeCount = doctors.filter(d => d.status !== 'deleted').length;
+      if (st === 'deleted' && activeCount <= 1) { showToast('يجب بقاء طبيب نشط واحد على الأقل'); return; }
+      doctors[idx].status = st;
+      await dbPut('doctors', doctors[idx]);
+      if (activeDoctorId === doctors[idx].id && st === 'deleted') activeDoctorId = doctors.find(d => d.status !== 'deleted').id;
+      renderDocSelectors(); openDoctorsModal(); updateContextStrip();
+      showToast(st === 'deleted' ? 'تمت أرشفة الطبيب مع الحفاظ على 100% من ملفات مرضاه' : 'تمت استعادة الطبيب');
+    }
+    function openTransferDocModal() { renderDocSelectors(); openModal('transfer-doc-modal'); }
+    function confirmTransferDoctor() {
+      const { ep } = ensureActive();
+      const newId = document.getElementById('transfer-doc-sel').value;
+      ep.doctorId = newId;
+      logAudit(`نقل متابعة الحلقة إلى ${doctors.find(d => d.id === newId)?.name || newId}`);
+      saveAll(true); updateContextStrip(); closeModal('transfer-doc-modal'); showToast('تم نقل متابعة الحالة بنجاح');
+    }
+
+    function nextFileId() {
+      const y = new Date().getFullYear();
+      let max = 0;
+      patients.forEach(p => { const m = String(p.fileId || '').match(/(\d+)$/); if (m) max = Math.max(max, Number(m[1])); });
+      return `PT-${y}-${String(max + 1).padStart(4, '0')}`;
+    }
+    function openNewPtModal() {
+      document.getElementById('np-id').value = nextFileId();
+      document.getElementById('np-name').value = '';
+      document.getElementById('np-phone').value = '';
+      document.getElementById('np-age').value = '';
+      document.getElementById('np-diag').value = '';
+      document.getElementById('np-err').classList.add('hidden');
+      renderDocSelectors();
+      openModal('new-pt-modal');
+    }
+    async function createNewPatient() {
+      const id = document.getElementById('np-id').value.trim();
+      const name = document.getElementById('np-name').value.trim();
+      const err = document.getElementById('np-err');
+      if (!id || !name) { err.textContent = 'يرجى إدخال رقم الملف والاسم.'; err.classList.remove('hidden'); return; }
+      if (patients.some(p => p.fileId.toLowerCase() === id.toLowerCase())) { err.textContent = 'رقم الملف موجود مسبقاً!'; err.classList.remove('hidden'); return; }
+      const pt = normalizePatient({
+        fileId: id, name, phone: document.getElementById('np-phone').value.trim(),
+        age: document.getElementById('np-age').value, gender: document.getElementById('np-gender').value,
+        episodes: [makeEpisode(1, document.getElementById('np-diag').value.trim() || 'تقييم جديد', document.getElementById('np-doc').value)]
+      });
+      patients.unshift(pt); await dbPut('patients', pt);
+      activeFileId = pt.fileId; activeEpId = pt.episodes[0].id;
+      closeModal('new-pt-modal'); updateContextStrip(); switchTab(1); showToast(`تم إنشاء الملف ${id}`);
+    }
+
+    function openPatient(fileId, tabIdx = 1) {
+      const pt = patients.find(p => p.fileId === fileId); if (!pt) return;
+      activeFileId = pt.fileId; activeEpId = pt.episodes[pt.episodes.length - 1].id;
+      updateContextStrip(); switchTab(tabIdx);
+    }
+    function switchEpisode(epId) { activeEpId = epId; updateContextStrip(); switchTab(currentTab); }
+    function addNewEpisode() {
+      const { pt } = ensureActive();
+      const ep = makeEpisode(pt.episodes.length + 1, 'حلقة علاجية جديدة', activeDoctorId);
+      pt.episodes.push(ep); activeEpId = ep.id;
+      logAudit(`إنشاء ${ep.label}`); saveAll(true); updateContextStrip(); switchTab(1);
+    }
+    function updateContextStrip() {
+      if (!patients.length) return;
+      const { pt, ep } = ensureActive();
+      document.getElementById('strip-id').textContent = pt.fileId;
+      document.getElementById('strip-name').textContent = pt.name;
+      document.getElementById('strip-doc').innerHTML = docBadgeHtml(ep.doctorId);
+      const sel = document.getElementById('strip-ep-sel');
+      sel.innerHTML = pt.episodes.map(e => `<option value="${e.id}">${esc(e.label)}: ${esc(e.diagnosis)}</option>`).join('');
+      sel.value = ep.id;
+    }
+
+    function onGlobalSearch(q) {
+      const box = document.getElementById('global-search-res');
+      const nq = normAr(q);
+      if (!nq) { box.classList.add('hidden'); return; }
+      const hits = patients.filter(p => normAr(p.fileId).includes(nq) || normAr(p.name).includes(nq) || String(p.phone).includes(q.trim())).slice(0, 8);
+      box.innerHTML = hits.length ? hits.map(p => `<div onclick="openPatient('${esc(p.fileId)}',1);document.getElementById('global-search-res').classList.add('hidden');document.getElementById('global-search').value='';" class="p-2.5 border-b hover:bg-teal-50 cursor-pointer flex justify-between text-xs"><span><strong class="font-mono text-tealmed ml-1">${esc(p.fileId)}</strong> ${esc(p.name)}</span><span class="text-slate-400">${p.episodes.length} حلقة</span></div>`).join('') : '<div class="p-3 text-center text-xs text-slate-400">لا نتائج</div>';
+      box.classList.remove('hidden');
+    }
+
+    async function loadDemoData() {
+      if (!doctors.some(d => d.id === 'doc_prev')) {
+        const dPrev = { id: 'doc_prev', name: 'د. طارق الزهراني', spec: 'عظام ومفاصل', status: 'deleted' };
+        doctors.push(dPrev); await dbPut('doctors', dPrev);
+      }
+      const addIfMissing = async (ptObj) => {
+        if (!patients.some(p => p.fileId === ptObj.fileId)) {
+          const norm = normalizePatient(ptObj);
+          patients.unshift(norm); await dbPut('patients', norm);
+        }
+      };
+      const ep1 = makeEpisode(1, 'انزلاق غضروفي قطني L4-L5 (Lumbar Radiculopathy)', 'doc_1');
+      ep1.pain.rest = 3; ep1.pain.move = 7; ep1.spine.odi = [3, 2, 3, 2, 3, 2, 2, null, 2, 2];
+      ep1.spine.mdt.classification = 'Derangement Syndrome'; ep1.spine.mdt.dp = 'EIL (Extension in Lying)';
+      ep1.plan.mdt = { enabled: true, classification: 'Derangement Syndrome', dp: 'EIL 10×كل ساعتين', note: 'مع Lumbar Roll' };
+      ep1.poc.baseNprs = 7; ep1.poc.metric = 'ODI'; ep1.poc.baseFunc = 46.7;
+      ep1.poc.sessions = [
+        { num: 1, date: '2026-12-01', docId: 'doc_1', status: 'attended', nprs: 7, func: 46.7, note: 'تقييم أولي + EIL' },
+        { num: 2, date: '2026-12-08', docId: 'doc_1', status: 'attended', nprs: 4, func: 31.1, note: 'تمركز واضح للألم (CEN)' }
+      ];
+      await addIfMissing({ fileId: 'PT-2026-0001', name: 'خالد عبدالرحمن السبيعي', phone: '0551112233', age: '39', gender: 'ذكر', refMd: 'د. فهد الحربي', episodes: [ep1] });
+
+      const ep2 = makeEpisode(1, 'تأهيل ما بعد الرباط الصليبي (ACL Reconstruction)', 'doc_prev');
+      ep2.periphQ.lefs = [4, 3, 4, 4, 4, 3, 4, 4, 3, 4, 4, 3, 3, 4, 4, 3, 2, 2, 2, 4];
+      ep2.periphQ.koosjr = [1, 1, 0, 1, 0, 0, 1];
+      ep2.sports = { shI: '178', shU: '190', thI: '520', thU: '560', chI: '465', chU: '500', t6I: '2.05', t6U: '1.92', qI: '58', qU: '63', landing: ['هبوط متوازن (Good Control)'], aclRsi: [70, 80, 70, 80, 80, 70] };
+      await addIfMissing({ fileId: 'PT-2026-0002', name: 'فهد ناصر الدوسري', phone: '0552223344', age: '26', gender: 'ذكر', refMd: 'د. عبدالعزيز الشهراني', episodes: [ep2] });
+
+      openPatient('PT-2026-0001', 0);
+      showToast('تم تحميل الحالات التجريبية بنجاح');
+    }
+
+    // =========================================================================
+    // 8. TAB NAVIGATION & ALL 9 TAB RENDERERS
+    // =========================================================================
+    function renderTabs() {
+      document.getElementById('tabs-bar').innerHTML = TABS.map((t, i) => `<button id="tb-${i}" onclick="switchTab(${i})" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap">${t}</button>`).join('');
+    }
+    function switchTab(idx) {
+      currentTab = idx;
+      document.querySelectorAll('.tab-panel').forEach((el, i) => el.classList.toggle('hidden', i !== idx));
+      TABS.forEach((_, i) => {
+        const b = document.getElementById('tb-' + i);
+        if (b) b.className = i === idx ? 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap bg-navy text-white shadow-sm' : 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap text-slate-600 hover:bg-slate-100';
+      });
+      if (idx === 0) renderRegistry();
+      if (idx === 1) renderPatientTab();
+      if (idx === 2) renderSpineTab();
+      if (idx === 3) renderPeripheralTab();
+      if (idx === 4) renderSpecTab();
+      if (idx === 5) renderPlanTab();
+      if (idx === 6) renderPocTab();
+      if (idx === 7) renderRefQaTab();
+      if (idx === 8) renderReportTab();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // TAB 1: Registry
+    function renderRegistry() {
+      document.getElementById('reg-scope-all').className = regScope === 'all' ? 'px-3 py-1.5 rounded-xl font-extrabold bg-navy text-white' : 'px-3 py-1.5 rounded-xl font-bold border bg-white';
+      document.getElementById('reg-scope-mine').className = regScope === 'mine' ? 'px-3 py-1.5 rounded-xl font-extrabold bg-navy text-white' : 'px-3 py-1.5 rounded-xl font-bold border bg-white';
+      const q = normAr(document.getElementById('reg-q')?.value || '');
+      const list = patients.filter(p => {
+        const ep = p.episodes[p.episodes.length - 1];
+        if (regScope === 'mine' && ep.doctorId !== activeDoctorId) return false;
+        if (q && !(normAr(p.fileId).includes(q) || normAr(p.name).includes(q) || String(p.phone).includes(q))) return false;
+        return true;
+      });
+      const activeDocs = doctors.filter(d => d.status !== 'deleted').length;
+      const totalSessions = patients.reduce((s, p) => s + p.episodes.reduce((a, e) => a + e.poc.sessions.filter(x => x.status === 'attended').length, 0), 0);
+      document.getElementById('reg-kpis').innerHTML = `
+        <div class="bg-white border rounded-xl p-3"><div class="text-slate-500">إجمالي المرضى</div><div class="text-xl font-extrabold text-navy">${patients.length}</div></div>
+        <div class="bg-white border rounded-xl p-3"><div class="text-slate-500">الأطباء النشطون</div><div class="text-xl font-extrabold text-tealmed">${activeDocs}</div></div>
+        <div class="bg-white border rounded-xl p-3"><div class="text-slate-500">الجلسات المنفذة</div><div class="text-xl font-extrabold text-sky-700">${totalSessions}</div></div>
+        <div class="bg-white border rounded-xl p-3"><div class="text-slate-500">التحويلات المسجلة</div><div class="text-xl font-extrabold text-amber-600">${patients.reduce((s, p) => s + p.episodes.reduce((a, e) => a + e.referrals.length, 0), 0)}</div></div>`;
+      const tb = document.getElementById('reg-tbody');
+      tb.innerHTML = list.length ? list.map(p => {
+        const ep = p.episodes[p.episodes.length - 1];
+        const att = ep.poc.sessions.filter(s => s.status === 'attended').length;
+        return `<tr class="border-b hover:bg-slate-50">
+          <td class="p-2.5 font-mono font-extrabold text-tealmed">${esc(p.fileId)}</td>
+          <td class="p-2.5"><strong class="text-navy">${esc(p.name)}</strong><div class="text-[10px] text-slate-400 font-mono">${esc(p.phone)}</div></td>
+          <td class="p-2.5 font-bold">${esc(ep.diagnosis)} <span class="text-[10px] text-slate-400">(${esc(ep.label)})</span></td>
+          <td class="p-2.5">${docBadgeHtml(ep.doctorId)}</td>
+          <td class="p-2.5 text-center font-extrabold">${att} / ${ep.poc.total}</td>
+          <td class="p-2.5 text-center"><button onclick="openPatient('${esc(p.fileId)}',1)" class="px-3 py-1 rounded-lg bg-navy text-white font-bold">فتح</button></td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="6" class="p-6 text-center text-slate-400">لا توجد ملفات بعد — اضغط «+ مريض جديد» أو «⚡ بيانات تجريبية»</td></tr>';
+    }
+
+    // TAB 2: Patient Info & Body Chart
+    function renderPatientTab() {
+      const { pt, ep } = ensureActive();
+      updateContextStrip();
+      document.getElementById('f-name').value = pt.name;
+      document.getElementById('f-age').value = pt.age;
+      document.getElementById('f-gender').value = pt.gender;
+      document.getElementById('f-phone').value = pt.phone;
+      document.getElementById('f-refmd').value = pt.refMd || '';
+      document.getElementById('f-diag').value = ep.diagnosis;
+      document.getElementById('f-goal').value = ep.goal || '';
+
+      document.getElementById('chronic-chips').innerHTML = CHRONIC.map((c, i) => `<button onclick="toggleChronicIdx(${i})" class="px-2 py-1 rounded-lg border font-bold ${pt.chronic.includes(c) ? 'bg-navy text-white' : 'bg-slate-50'}">${esc(c)}</button>`).join('');
+      document.getElementById('sym-chips').innerHTML = SYMS.map(s => `<button onclick="activeSym='${s.id}';renderPatientTab()" style="border-color:${activeSym === s.id ? s.color : '#E2E8F0'};color:${s.color}" class="px-2 py-0.5 rounded-lg border-2 bg-white font-bold">${esc(s.label)}</button>`).join('');
+      renderBodyMap();
+      document.getElementById('nprs-box').innerHTML = [['rest', 'الراحة (Rest)'], ['move', 'الحركة (Activity)']].map(([k, l]) => `
+        <div class="space-y-1"><div class="flex justify-between font-bold"><span>${l}</span><span class="text-tealmed">${ep.pain[k]}/10</span></div>
+        <div class="grid grid-cols-11 gap-0.5">${Array.from({ length: 11 }, (_, n) => `<button onclick="setPain('${k}',${n})" class="py-1 rounded border font-bold ${ep.pain[k] === n ? (n <= 3 ? 'bg-emerald-600' : n <= 6 ? 'bg-amber-500' : 'bg-red-600') + ' text-white' : 'bg-slate-50'}">${n}</button>`).join('')}</div></div>`).join('');
+      document.getElementById('agg-chips').innerHTML = AGG_LIST.map((a, i) => `<button onclick="togglePainFactor('agg',${i})" class="px-2 py-1 rounded-lg border font-bold ${ep.pain.agg.includes(a) ? 'bg-red-600 text-white' : 'bg-slate-50'}">${esc(a)}</button>`).join('');
+      document.getElementById('ease-chips').innerHTML = EASE_LIST.map((e, i) => `<button onclick="togglePainFactor('ease',${i})" class="px-2 py-1 rounded-lg border font-bold ${ep.pain.ease.includes(e) ? 'bg-tealmed text-white' : 'bg-slate-50'}">${esc(e)}</button>`).join('');
+      document.getElementById('red-flags-box').innerHTML = RED_FLAGS.map((f, i) => `<label class="flex items-center gap-2 p-1.5 rounded-lg border cursor-pointer ${ep.redFlags.includes(f) ? 'bg-red-50 border-red-400 font-bold text-red-900' : 'bg-slate-50'}"><input type="checkbox" ${ep.redFlags.includes(f) ? 'checked' : ''} onchange="toggleRedFlagIdx(${i})" class="accent-red-600"/><span>${esc(f)}</span></label>`).join('');
+      document.getElementById('red-flag-banner').classList.toggle('hidden', !ep.redFlags.length);
+    }
+    function setPtField(k, v) { ensureActive().pt[k] = v; updateContextStrip(); saveAll(); }
+    function setEpField(k, v) { ensureActive().ep[k] = v; updateContextStrip(); saveAll(); }
+    function toggleChronicIdx(i) { const { pt } = ensureActive(), c = CHRONIC[i], p = pt.chronic.indexOf(c); if (p >= 0) pt.chronic.splice(p, 1); else pt.chronic.push(c); saveAll(); renderPatientTab(); }
+    function setPain(k, n) { ensureActive().ep.pain[k] = n; saveAll(); renderPatientTab(); }
+    function togglePainFactor(t, i) { const { ep } = ensureActive(), v = (t === 'agg' ? AGG_LIST : EASE_LIST)[i], a = ep.pain[t], p = a.indexOf(v); if (p >= 0) a.splice(p, 1); else a.push(v); saveAll(); renderPatientTab(); }
+    function toggleRedFlagIdx(i) { const { ep } = ensureActive(), f = RED_FLAGS[i], p = ep.redFlags.indexOf(f); if (p >= 0) ep.redFlags.splice(p, 1); else ep.redFlags.push(f); logAudit('تحديث العلامات الحمراء'); saveAll(); renderPatientTab(); }
+
+    function setDrawMode(m) {
+      drawMode = m;
+      document.getElementById('bm-pt').className = m === 'point' ? 'px-2.5 py-1 rounded-lg font-bold bg-navy text-white' : 'px-2.5 py-1 rounded-lg font-bold bg-slate-100';
+      document.getElementById('bm-ln').className = m === 'line' ? 'px-2.5 py-1 rounded-lg font-bold bg-tealmed text-white' : 'px-2.5 py-1 rounded-lg font-bold bg-slate-100';
+    }
+    function initBodySvg(side) {
+      const svg = document.getElementById('svg-' + side); if (!svg) return;
+      const gp = (cx, cy) => { const p = svg.createSVGPoint(); p.x = cx; p.y = cy; const r = p.matrixTransform(svg.getScreenCTM().inverse()); return { x: Math.round(r.x), y: Math.round(r.y) }; };
+      const st = (cx, cy) => {
+        const { ep } = ensureActive(), pt = gp(cx, cy), sym = SYMS.find(s => s.id === activeSym) || SYMS[0];
+        if (drawMode === 'point') { ep.bodyItems.push({ kind: 'point', side, x: pt.x, y: pt.y, label: sym.label, color: sym.color }); saveAll(); renderBodyMap(); }
+        else { isDrawingLine = true; lineDraft = { kind: 'line', side, pts: [pt], label: sym.label, color: sym.color }; }
+      };
+      const mv = (cx, cy) => {
+        if (!isDrawingLine || !lineDraft || lineDraft.side !== side) return;
+        const pt = gp(cx, cy), last = lineDraft.pts[lineDraft.pts.length - 1];
+        if (Math.hypot(pt.x - last.x, pt.y - last.y) >= 5) lineDraft.pts.push(pt);
+      };
+      const en = () => {
+        if (!isDrawingLine || !lineDraft || lineDraft.side !== side) return;
+        isDrawingLine = false;
+        if (lineDraft.pts.length >= 2) { ensureActive().ep.bodyItems.push(lineDraft); saveAll(); renderBodyMap(); }
+        lineDraft = null;
+      };
+      svg.addEventListener('mousedown', e => { e.preventDefault(); st(e.clientX, e.clientY); });
+      svg.addEventListener('mousemove', e => { if (isDrawingLine) mv(e.clientX, e.clientY); });
+      window.addEventListener('mouseup', en);
+      svg.addEventListener('touchstart', e => { e.preventDefault(); st(e.touches[0].clientX, e.touches[0].clientY); }, { passive: false });
+      svg.addEventListener('touchmove', e => { if (isDrawingLine) { e.preventDefault(); mv(e.touches[0].clientX, e.touches[0].clientY); } }, { passive: false });
+      svg.addEventListener('touchend', en);
+    }
+    function renderBodyMap() {
+      const { ep } = ensureActive();
+      ['front', 'back'].forEach(s => { document.getElementById('markers-' + s).innerHTML = ''; document.getElementById('lines-' + s).innerHTML = ''; });
+      ep.bodyItems.forEach(it => {
+        if (it.kind === 'point') document.getElementById('markers-' + it.side).innerHTML += `<circle cx="${it.x}" cy="${it.y}" r="8" fill="${it.color}" stroke="#FFF" stroke-width="1.5"/>`;
+        else document.getElementById('lines-' + it.side).innerHTML += `<path d="${it.pts.map((p, k) => (k ? 'L' : 'M') + p.x + ' ' + p.y).join(' ')}" fill="none" stroke="${it.color}" stroke-width="3.5" stroke-linecap="round"/>`;
+      });
+      document.getElementById('body-list').innerHTML = ep.bodyItems.map((it, i) => `<span class="bg-slate-100 px-2 py-0.5 rounded-lg font-bold">#${i + 1} ${it.kind === 'point' ? 'موضعي' : 'ممتد'} (${esc(it.label)}) <button onclick="ensureActive().ep.bodyItems.splice(${i},1);saveAll();renderBodyMap()" class="text-red-600">✕</button></span>`).join('');
+    }
+    function clearBodyMap() { ensureActive().ep.bodyItems = []; saveAll(); renderBodyMap(); }
+
+    // TAB 3: Spine Assessment (ROM + Neuro + Special Tests + ODI/NDI + Repeated Movements — ZERO McKenzie word)
+    function setSpineRegion(r) { ensureActive().ep.spine.region = r; saveAll(); renderSpineTab(); }
+    function renderSpineTab() {
+      const { ep } = ensureActive();
+      updateContextStrip();
+      const sp = ep.spine, reg = sp.region || 'lumbar';
+      ['cervical', 'thoracic', 'lumbar'].forEach(r => {
+        document.getElementById('sp-reg-' + r).className = r === reg ? 'px-3 py-1.5 rounded-lg font-extrabold bg-tealmed text-white' : 'px-3 py-1.5 rounded-lg font-bold text-slate-300';
+      });
+
+      // 1. Spine ROM
+      const romArr = sp.rom[reg] || [];
+      document.getElementById('sp-rom-box').innerHTML = romArr.map((r, i) => {
+        const def = Math.max(0, Math.round(((r.normal - r.val) / Math.max(1, r.normal)) * 100));
+        return `<div class="bg-slate-50 border rounded-xl p-2.5 space-y-1">
+          <div class="flex justify-between font-bold"><span>${esc(r.move)}</span><span class="text-tealmed">${r.val}° / ${r.normal}° (قصور ${def}%)</span></div>
+          <input type="range" min="0" max="${r.normal}" value="${r.val}" oninput="setSpineRom(${i},this.value)" class="w-full rom-slider" />
+        </div>`;
+      }).join('');
+
+      // 2. Spine Neuro
+      document.getElementById('sp-neuro-box').innerHTML = `
+        <div><label class="block font-bold mb-1">الإحساس الجلدي (Dermatomes)</label><input type="text" value="${esc(sp.neuro.dermatomes)}" oninput="setSpineNeuro('dermatomes',this.value)" class="w-full rounded-xl border p-2 bg-slate-50 font-bold" /></div>
+        <div><label class="block font-bold mb-1">القوة العضلية العصبية (Myotomes)</label><input type="text" value="${esc(sp.neuro.myotomes)}" oninput="setSpineNeuro('myotomes',this.value)" class="w-full rounded-xl border p-2 bg-slate-50 font-bold" /></div>
+        <div><label class="block font-bold mb-1">المنعكسات الوترية (Reflexes)</label><input type="text" value="${esc(sp.neuro.reflexes)}" oninput="setSpineNeuro('reflexes',this.value)" class="w-full rounded-xl border p-2 bg-slate-50 font-bold" /></div>`;
+
+      // 3. Spine Special Tests
+      const testsArr = sp.tests[reg] || [];
+      document.getElementById('sp-tests-box').innerHTML = testsArr.map((t, i) => `
+        <div class="bg-slate-50 border rounded-xl p-2 flex justify-between items-center gap-1 ${t.res === 'موجب +' ? 'border-red-400 bg-red-50' : ''}">
+          <span class="font-bold text-navy">${esc(t.name)}</span>
+          <div class="flex gap-1 shrink-0">${['لم يُفحص', 'سالب -', 'موجب +'].map(res => `<button onclick="setSpineTest(${i},'${res}')" class="px-2 py-0.5 rounded border text-[10px] font-bold ${t.res === res ? (res === 'موجب +' ? 'bg-red-600 text-white' : res === 'سالب -' ? 'bg-emerald-600 text-white' : 'bg-navy text-white') : 'bg-white'}">${res}</button>`).join('')}</div>
+        </div>`).join('');
+
+      // 4. ODI / NDI Questionnaires
+      document.getElementById('sp-q-odi').className = activeSpineQ === 'odi' ? 'px-3 py-1 rounded-lg font-extrabold bg-navy text-white' : 'px-3 py-1 rounded-lg font-bold border bg-white';
+      document.getElementById('sp-q-ndi').className = activeSpineQ === 'ndi' ? 'px-3 py-1 rounded-lg font-extrabold bg-navy text-white' : 'px-3 py-1 rounded-lg font-bold border bg-white';
+      const sq = scoreOdiNdi(sp[activeSpineQ], activeSpineQ);
+      const sqEl = document.getElementById('sp-q-score');
+      sqEl.textContent = sq.pct !== null ? (sq.valid ? `${activeSpineQ.toUpperCase()}: ${sq.pct}% (${sq.sum}/${sq.max}) — ${sq.label}` : `${activeSpineQ.toUpperCase()}: ${sq.label}`) : 'لم يُعبّأ (Not Assessed)';
+      sqEl.className = 'px-3 py-1 rounded-full font-extrabold text-white ' + (!sq.valid && sq.answered > 0 ? 'bg-amber-600' : 'bg-tealmed');
+
+      const qSecs = activeSpineQ === 'odi' ? ODI_SECS : NDI_SECS;
+      const qArr = sp[activeSpineQ];
+      document.getElementById('sp-q-grid').innerHTML = qSecs.map((sec, i) => `
+        <div class="bg-slate-50 border rounded-xl p-3 space-y-1.5">
+          <div class="flex justify-between items-center"><span class="font-extrabold text-navy">${esc(sec.t)}</span><span class="text-[10px] font-bold px-2 py-0.5 rounded bg-white border text-tealmed">${qArr[i] !== null ? qArr[i] + '/5' : '—'}</span></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1">${sec.o.map((opt, n) => `<button onclick="setSpineQ('${activeSpineQ}',${i},${n})" class="text-right px-2 py-1 rounded-lg border text-[11px] font-bold ${qArr[i] === n ? 'bg-tealmed text-white border-tealmed' : 'bg-white text-slate-600 hover:bg-slate-100'}">${esc(opt)}</button>`).join('')}</div>
+        </div>`).join('');
+
+      // 5. Repeated Movement & Mechanical Evaluation
+      const mdt = sp.mdt;
+      document.getElementById('mdt-posture').value = mdt.posture || 'جلوس مترهل (Slouched)';
+      document.getElementById('mdt-shift').value = mdt.shift || 'بدون (None)';
+      document.getElementById('mdt-corr').value = mdt.corr || 'لا تغيير (No Effect)';
+      document.getElementById('mdt-class').value = mdt.classification || 'Derangement Syndrome';
+      document.getElementById('mdt-dp').value = mdt.dp || '';
+
+      const moves = SPINE_REG[reg].mdtMoves;
+      let hasCen = false, hasPer = false;
+      document.getElementById('mdt-rep-tbody').innerHTML = moves.map((mv, idx) => {
+        const cur = mdt.repeated[mv] || { during: '—', after: '—', reps: '10×1' };
+        if (cur.during === 'CEN' || cur.after === 'CEN') hasCen = true;
+        if (cur.during === 'PER' || cur.after === 'PER') hasPer = true;
+        return `<tr class="border-b">
+          <td class="p-2 border font-extrabold text-navy">${esc(mv)}</td>
+          <td class="p-1.5 border"><select onchange="setMdtRep(${idx},'during',this.value)" class="rounded border p-1 bg-white font-bold">${['—', 'NE', 'P', 'Inc', 'Dec', 'CEN', 'PER'].map(o => `<option ${cur.during === o ? 'selected' : ''}>${o}</option>`).join('')}</select></td>
+          <td class="p-1.5 border"><select onchange="setMdtRep(${idx},'after',this.value)" class="rounded border p-1 bg-white font-bold">${['—', 'B', 'W', 'NB', 'NW', 'CEN', 'PER', '↑ROM', '↓ROM'].map(o => `<option ${cur.after === o ? 'selected' : ''}>${o}</option>`).join('')}</select></td>
+          <td class="p-1.5 border"><input type="text" value="${esc(cur.reps)}" oninput="setMdtRep(${idx},'reps',this.value,true)" class="w-24 rounded border p-1 bg-slate-50 text-center font-bold" /></td>
+        </tr>`;
+      }).join('');
+      document.getElementById('mdt-cen-alert').classList.toggle('hidden', !hasCen);
+      document.getElementById('mdt-per-alert').classList.toggle('hidden', !hasPer);
+      document.getElementById('mdt-live-badge').textContent = hasCen ? 'تمركز الأعراض (CEN) ✓' : hasPer ? 'انتشار الأعراض (PER) ⚠️' : (mdt.classification || '—');
+    }
+    function setSpineRom(i, v) { const ep = ensureActive().ep; ep.spine.rom[ep.spine.region][i].val = Number(v); saveAll(); renderSpineTab(); }
+    function setSpineNeuro(k, v) { ensureActive().ep.spine.neuro[k] = v; saveAll(); }
+    function setSpineTest(i, r) { const ep = ensureActive().ep; ep.spine.tests[ep.spine.region][i].res = r; saveAll(); renderSpineTab(); }
+    function setSpineQ(k, i, n) { const ep = ensureActive().ep; ep.spine[k][i] = (ep.spine[k][i] === n ? null : n); saveAll(); renderSpineTab(); }
+    function resetSpineQ() { ensureActive().ep.spine[activeSpineQ] = Array(10).fill(null); saveAll(); renderSpineTab(); }
+    function setMdtField(k, v) { ensureActive().ep.spine.mdt[k] = v; saveAll(); }
+    function setMdtRep(idx, f, v, silent = false) {
+      const ep = ensureActive().ep;
+      const mv = SPINE_REG[ep.spine.region].mdtMoves[idx];
+      if (!ep.spine.mdt.repeated[mv]) ep.spine.mdt.repeated[mv] = { during: '—', after: '—', reps: '10×1' };
+      ep.spine.mdt.repeated[mv][f] = v;
+      saveAll();
+      if (!silent) renderSpineTab();
+    }
+    function transferMdtToPlan() {
+      const { ep } = ensureActive();
+      ep.plan.mdt.enabled = true;
+      ep.plan.mdt.classification = ep.spine.mdt.classification;
+      ep.plan.mdt.dp = ep.spine.mdt.dp || 'حسب الاستجابة الميكانيكية';
+      logAudit('نقل توصية الاتجاه التفضيلي للعمود الفقري إلى الخطة العلاجية');
+      saveAll(); switchTab(5); showToast('تم نقل التوصية الميكانيكية إلى الخطة العلاجية بنجاح ✓');
+    }
+
+    // TAB 4: Peripheral Joints (8 Joints + QuickDASH/SPADI/LEFS/KOOS-JR)
+    function renderPeripheralTab() {
+      const { ep } = ensureActive();
+      updateContextStrip();
+      document.getElementById('periph-selector').innerHTML = Object.keys(PERIPH_CAT).map(k => `<button onclick="activePeriph='${k}';renderPeripheralTab()" class="px-3 py-1.5 rounded-xl font-bold border ${activePeriph === k ? 'bg-navy text-white' : 'bg-slate-50 text-slate-700'}">${esc(PERIPH_CAT[k].name)}</button>`).join('');
+      const j = ep.periph[activePeriph];
+      document.getElementById('periph-name').textContent = PERIPH_CAT[activePeriph].name;
+      document.getElementById('periph-rom').innerHTML = j.rom.map((r, i) => `
+        <div class="bg-slate-50 border rounded-xl p-2.5 space-y-1">
+          <div class="flex justify-between font-bold"><span>${esc(r.move)}</span><span class="text-tealmed">${r.val}° / ${r.normal}°</span></div>
+          <input type="range" min="0" max="${r.normal || 45}" value="${r.val}" oninput="setPeriphRom(${i},this.value)" class="w-full rom-slider" />
+        </div>`).join('');
+      document.getElementById('periph-mmt').innerHTML = j.mmt.map((m, i) => `
+        <div class="bg-slate-50 border rounded-xl p-2 flex justify-between items-center gap-1">
+          <span class="font-bold text-navy">${esc(m.muscle)}</span>
+          <div class="flex gap-0.5">${[0, 1, 2, 3, 4, 5].map(g => `<button onclick="setPeriphMmt(${i},${g})" class="w-6 h-6 rounded border text-[10px] font-bold ${m.g === g ? 'bg-navy text-white' : 'bg-white'}">${g}</button>`).join('')}</div>
+        </div>`).join('');
+      document.getElementById('periph-tests').innerHTML = j.tests.map((t, i) => `
+        <div class="bg-slate-50 border rounded-xl p-2 flex justify-between items-center gap-1 ${t.res === 'موجب +' ? 'border-red-400 bg-red-50' : ''}">
+          <span class="font-bold text-navy">${esc(t.name)}</span>
+          <div class="flex gap-1">${['لم يُفحص', 'سالب -', 'موجب +'].map(res => `<button onclick="setPeriphTest(${i},'${res}')" class="px-2 py-0.5 rounded border text-[10px] font-bold ${t.res === res ? (res === 'موجب +' ? 'bg-red-600 text-white' : res === 'سالب -' ? 'bg-emerald-600 text-white' : 'bg-navy text-white') : 'bg-white'}">${res}</button>`).join('')}</div>
+        </div>`).join('');
+
+      ['quickdash', 'spadi', 'lefs', 'koosjr'].forEach(k => {
+        const b = document.getElementById('pq-' + k);
+        if (b) b.className = activePeriphQ === k ? 'px-2.5 py-1 rounded-lg font-extrabold bg-navy text-white' : 'px-2.5 py-1 rounded-lg border font-bold bg-white';
+      });
+      const res = activePeriphQ === 'quickdash' ? scoreQuickDash(ep.periphQ.quickdash)
+                : activePeriphQ === 'spadi' ? scoreSpadi(ep.periphQ.spadi)
+                : activePeriphQ === 'lefs' ? scoreLefs(ep.periphQ.lefs)
+                : scoreKoosJr(ep.periphQ.koosjr);
+      const badge = document.getElementById('pq-score-badge');
+      badge.textContent = res.text;
+      badge.className = 'px-3 py-1 rounded-full font-extrabold text-white ' + (!res.valid && res.answered > 0 ? 'bg-amber-600' : 'bg-tealmed');
+
+      const grid = document.getElementById('pq-grid');
+      if (activePeriphQ === 'quickdash') {
+        const qa = ep.periphQ.quickdash;
+        grid.innerHTML = QUICKDASH_ITEMS.map((it, i) => `
+          <div class="bg-slate-50 border rounded-xl p-2.5 space-y-1.5">
+            <div class="font-bold text-navy">${esc(it.q)}</div>
+            <div class="grid grid-cols-5 gap-1">${it.sc.map((lbl, idx) => `<button onclick="setPQ(${i},${idx + 1})" class="py-1 px-0.5 rounded border text-[10px] font-bold ${qa[i] === idx + 1 ? 'bg-tealmed text-white' : 'bg-white'}">${esc(lbl)}</button>`).join('')}</div>
+          </div>`).join('');
+      } else if (activePeriphQ === 'spadi') {
+        const qa = ep.periphQ.spadi;
+        grid.innerHTML = SPADI_ITEMS.map((it, i) => `
+          <div class="bg-slate-50 border rounded-xl p-2.5 space-y-1.5">
+            <div class="flex justify-between"><span class="font-bold text-navy"><span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-100 ml-1">${it.sub === 'Pain' ? 'ألم' : 'إعاقة'}</span>${esc(it.q)}</span><span class="text-tealmed font-bold">${qa[i] !== null ? qa[i] + '/10' : '—'}</span></div>
+            <div class="grid grid-cols-11 gap-0.5">${Array.from({ length: 11 }, (_, n) => `<button onclick="setPQ(${i},${n})" class="py-1 rounded border text-[10px] font-bold ${qa[i] === n ? 'bg-tealmed text-white' : 'bg-white'}">${n}</button>`).join('')}</div>
+          </div>`).join('');
+      } else if (activePeriphQ === 'lefs') {
+        const qa = ep.periphQ.lefs;
+        grid.innerHTML = LEFS_ITEMS.map((q, i) => `
+          <div class="bg-slate-50 border rounded-xl p-2.5 space-y-1.5">
+            <div class="font-bold text-navy">${esc(q)}</div>
+            <div class="grid grid-cols-5 gap-1">${LEFS_SCALE.map((lbl, v) => `<button onclick="setPQ(${i},${v})" class="py-1 px-0.5 rounded border text-[10px] font-bold ${qa[i] === v ? 'bg-tealmed text-white' : 'bg-white'}">${esc(lbl)}</button>`).join('')}</div>
+          </div>`).join('');
+      } else {
+        const qa = ep.periphQ.koosjr;
+        grid.innerHTML = KOOS_JR_ITEMS.map((q, i) => `
+          <div class="bg-slate-50 border rounded-xl p-2.5 space-y-1.5">
+            <div class="font-bold text-navy">${esc(q)}</div>
+            <div class="grid grid-cols-5 gap-1">${KOOS_JR_SCALE.map((lbl, v) => `<button onclick="setPQ(${i},${v})" class="py-1 px-0.5 rounded border text-[10px] font-bold ${qa[i] === v ? 'bg-tealmed text-white' : 'bg-white'}">${esc(lbl)}</button>`).join('')}</div>
+          </div>`).join('');
+      }
+    }
+    function setPeriphRom(i, v) { ensureActive().ep.periph[activePeriph].rom[i].val = Number(v); saveAll(); renderPeripheralTab(); }
+    function setPeriphMmt(i, g) { ensureActive().ep.periph[activePeriph].mmt[i].g = g; saveAll(); renderPeripheralTab(); }
+    function setPeriphTest(i, r) { ensureActive().ep.periph[activePeriph].tests[i].res = r; saveAll(); renderPeripheralTab(); }
+    function addPeriphMuscle() { const inp = document.getElementById('periph-add-m'), v = inp.value.trim(); if (!v) return; ensureActive().ep.periph[activePeriph].mmt.push({ muscle: v, g: 5 }); inp.value = ''; saveAll(); renderPeripheralTab(); }
+    function setPQ(i, v) { const { ep } = ensureActive(); ep.periphQ[activePeriphQ][i] = (ep.periphQ[activePeriphQ][i] === v ? null : v); saveAll(); renderPeripheralTab(); }
+    function resetPeriphQ() { const lens = { quickdash: 11, spadi: 13, lefs: 20, koosjr: 7 }; ensureActive().ep.periphQ[activePeriphQ] = Array(lens[activePeriphQ]).fill(null); saveAll(); renderPeripheralTab(); }
+
+    // TAB 5: Specialized Assessments (Sports LSI, Post-Op, Vestibular HINTS+/DHI, Multi-Factor Balance/BBS)
+    function renderSpecTab() {
+      const { ep } = ensureActive();
+      updateContextStrip();
+      const subs = ['1. الإصابات الرياضية (LSI & ACL-RSI)', '2. تأهيل العمليات (Prehab/Post-Op)', '3. الجهاز الدهليزي (HINTS+ & DHI)', '4. التوازن وخطر السقوط (BBS & Multi-Factor)'];
+      document.getElementById('spec-subtabs').innerHTML = subs.map((s, i) => `<button onclick="activeSpecSub=${i};renderSpecTab()" class="px-3 py-1.5 rounded-xl font-bold ${activeSpecSub === i ? 'bg-tealmed text-white' : 'bg-slate-100 text-slate-700'}">${s}</button>`).join('');
+      document.querySelectorAll('.spec-panel').forEach((el, i) => el.classList.toggle('hidden', i !== activeSpecSub));
+
+      // Sub 0: Sports
+      const sp = ep.sports;
+      [['sp-sh-i', 'shI'], ['sp-sh-u', 'shU'], ['sp-th-i', 'thI'], ['sp-th-u', 'thU'], ['sp-ch-i', 'chI'], ['sp-ch-u', 'chU'], ['sp-6m-i', 't6I'], ['sp-6m-u', 't6U'], ['sp-q-i', 'qI'], ['sp-q-u', 'qU']].forEach(([id, k]) => { const el = document.getElementById(id); if (el) el.value = sp[k] || ''; });
+      const landOpts = ['هبوط متوازن (Good Control)', 'دخول الركبة للداخل (Knee Valgus)', 'ميل جذع (Trunk Lean)', 'هبوط صلب (Stiff Landing)'];
+      document.getElementById('sp-landing-chips').innerHTML = landOpts.map((l, i) => `<button onclick="toggleLanding(${i})" class="px-2 py-0.5 rounded border text-[10px] font-bold ${sp.landing.includes(l) ? 'bg-navy text-white' : 'bg-white'}">${esc(l)}</button>`).join('');
+      document.getElementById('sp-rsi-grid').innerHTML = ACL_RSI_6.map((it, i) => `
+        <div class="bg-slate-50 border rounded-xl p-2.5 space-y-1.5">
+          <div class="font-bold text-navy">${esc(it.q)}</div>
+          <div class="flex justify-between text-[10px] text-slate-500"><span>${esc(it.low)}</span><span>${esc(it.high)}</span></div>
+          <div class="grid grid-cols-11 gap-0.5">${Array.from({ length: 11 }, (_, k) => k * 10).map(n => `<button onclick="setAclRsi(${i},${n})" class="py-1 rounded border text-[10px] font-bold ${sp.aclRsi[i] === n ? 'bg-tealmed text-white' : 'bg-white'}">${n}</button>`).join('')}</div>
+        </div>`).join('');
+      calcSports(false);
+
+      // Sub 1: Surgery
+      const sg = ep.surgery;
+      document.getElementById('sg-proc').value = sg.proc || '';
+      document.getElementById('sg-date').value = sg.date || '';
+      document.getElementById('sg-phase').value = sg.phase || 'المرحلة 1: الحماية (0–4 أسابيع)';
+      document.getElementById('sg-precautions').value = sg.precautions || '';
+      document.getElementById('sg-swelling').value = sg.swelling || '';
+      document.getElementById('sg-goals').value = sg.goals || '';
+      document.getElementById('sg-weeks-out').textContent = sg.date ? `${Math.max(0, Math.floor((new Date() - new Date(sg.date + 'T00:00:00')) / (86400000 * 7)))} أسبوعاً` : '—';
+      const crit = ['فرد كامل 0° للمفصل (Full Extension)', 'تفعيل رباعية بلا ترهل (No Quad Lag)', 'تورم خفيف/غائب (Minimal Effusion)', 'مشي طبيعي دون عرج (Normal Gait)'];
+      document.getElementById('sg-criteria-box').innerHTML = crit.map((c, i) => `<label class="flex items-center gap-2 p-1.5 rounded-lg border bg-slate-50 cursor-pointer"><input type="checkbox" ${sg.criteria.includes(c) ? 'checked' : ''} onchange="toggleSgArr('criteria',${i})" class="accent-teal-600"/><span>${esc(c)}</span></label>`).join('');
+      const sFlags = ['احمرار متوسع/سخونة حول الجرح (Infection)', 'إفرازات أو صديد (Purulent Drainage)', 'حمى > 38° (Fever)', 'ألم وتورم وحرارة بالسمانة (Wells DVT Signs)'];
+      document.getElementById('sg-flags-box').innerHTML = sFlags.map((f, i) => `<label class="flex items-center gap-2 p-1.5 rounded-lg border cursor-pointer ${sg.flags.includes(f) ? 'bg-red-50 border-red-400 font-bold text-red-900' : 'bg-slate-50'}"><input type="checkbox" ${sg.flags.includes(f) ? 'checked' : ''} onchange="toggleSgArr('flags',${i})" class="accent-red-600"/><span>${esc(f)}</span></label>`).join('');
+      document.getElementById('sg-urgent-alert').classList.toggle('hidden', !sg.flags.length);
+
+      // Sub 2: Vestibular
+      const v = ep.vest;
+      document.getElementById('vest-avs-gate').checked = !!v.avsConfirmed;
+      const panel = document.getElementById('vest-hints-panel');
+      panel.style.opacity = v.avsConfirmed ? '1' : '0.45';
+      panel.style.pointerEvents = v.avsConfirmed ? 'auto' : 'none';
+      document.getElementById('vh-hit').value = v.hit;
+      document.getElementById('vh-nys').value = v.nys;
+      document.getElementById('vh-skew').value = v.skew;
+      document.getElementById('vh-hear').value = v.hearing;
+      const isCentral = v.avsConfirmed && (v.hit === 'normal_central' || v.nys === 'central' || v.skew === 'present_central' || v.hearing === 'sudden_loss_central');
+      document.getElementById('vest-stroke-alert').classList.toggle('hidden', !isCentral);
+
+      document.getElementById('vb-test').value = v.bppvTest; document.getElementById('vb-res').value = v.bppvRes;
+      document.getElementById('vb-type').value = v.bppvType; document.getElementById('vb-fat').value = v.bppvFat;
+      document.getElementById('vb-lat').value = v.bppvLat; document.getElementById('vb-dur').value = v.bppvDur;
+      document.getElementById('vb-int').value = v.bppvInt; document.getElementById('vb-dir').value = v.bppvDir;
+
+      const dhi = scoreDhi(v.dhi);
+      document.getElementById('dhi-sub-badge').textContent = `P:${dhi.p}/28 | E:${dhi.e}/36 | F:${dhi.f}/36`;
+      document.getElementById('dhi-tot-badge').textContent = dhi.answered ? `DHI: ${dhi.total}/100 — ${dhi.label}` : 'لم يُعبّأ';
+      document.getElementById('dhi-grid').innerHTML = DHI_25.map((it, i) => `
+        <div class="bg-slate-50 border rounded-xl p-2 flex justify-between items-center gap-1">
+          <span class="font-semibold"><span class="text-[10px] bg-sky-100 px-1 rounded ml-1">${it.c}</span>${esc(it.q)}</span>
+          <div class="flex gap-1 shrink-0">${[['نعم 4', 4], ['أحياناً 2', 2], ['لا 0', 0]].map(([l, s]) => `<button onclick="setDhi(${i},${s})" class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${v.dhi[i] === s ? 'bg-tealmed text-white' : 'bg-white'}">${l}</button>`).join('')}</div>
+        </div>`).join('');
+
+      // Sub 3: Balance & BBS-14
+      const bal = ep.balance;
+      document.getElementById('b-falls').value = bal.falls || '0';
+      document.getElementById('b-aid').value = bal.aid || 'none';
+      document.getElementById('b-tug').value = bal.tug || '';
+      document.getElementById('b-sts').value = bal.sts || '';
+      document.getElementById('b-sls').value = bal.sls || '';
+      document.getElementById('b-ct4').value = bal.ct4 || '';
+      const bbs = scoreBbs(bal.bbs);
+      const bbsEl = document.getElementById('bbs-badge');
+      bbsEl.textContent = bbs.answered ? (bbs.valid ? `BBS: ${bbs.total}/56 — ${bbs.label}` : `BBS: ${bbs.label}`) : 'لم يُقيّم';
+      bbsEl.className = 'px-3 py-1 rounded-full font-extrabold text-white ' + (!bbs.valid ? 'bg-slate-600' : bbs.total <= 20 ? 'bg-red-600' : bbs.total <= 40 ? 'bg-amber-600' : 'bg-emerald-600');
+      document.getElementById('bbs-grid').innerHTML = BBS_14.map((q, i) => `
+        <div class="bg-slate-50 border rounded-xl p-2.5 space-y-1">
+          <div class="font-bold text-navy">${esc(q)}</div>
+          <div class="grid grid-cols-5 gap-1">${BBS_SCALE.map((lbl, n) => `<button onclick="setBbs(${i},${n})" class="py-1 px-0.5 rounded border text-[10px] font-bold ${bal.bbs[i] === n ? 'bg-navy text-white' : 'bg-white'}">${esc(lbl)}</button>`).join('')}</div>
+        </div>`).join('');
+      updateMultiFallRisk();
+    }
+
+    function calcSports(write = true) {
+      const { ep } = ensureActive(), sp = ep.sports;
+      if (write) {
+        sp.shI = document.getElementById('sp-sh-i').value; sp.shU = document.getElementById('sp-sh-u').value;
+        sp.thI = document.getElementById('sp-th-i').value; sp.thU = document.getElementById('sp-th-u').value;
+        sp.chI = document.getElementById('sp-ch-i').value; sp.chU = document.getElementById('sp-ch-u').value;
+        sp.t6I = document.getElementById('sp-6m-i').value; sp.t6U = document.getElementById('sp-6m-u').value;
+        sp.qI = document.getElementById('sp-q-i').value; sp.qU = document.getElementById('sp-q-u').value;
+        saveAll();
+      }
+      const l1 = calcLsi(sp.shI, sp.shU), l2 = calcLsi(sp.thI, sp.thU), l3 = calcLsi(sp.chI, sp.chU), l4 = calcLsi(sp.t6I, sp.t6U, true), l5 = calcLsi(sp.qI, sp.qU);
+      const fmt = v => v !== null ? `${v}%` : '—';
+      document.getElementById('lsi-single').textContent = fmt(l1);
+      document.getElementById('lsi-triple').textContent = fmt(l2);
+      document.getElementById('lsi-cross').textContent = fmt(l3);
+      document.getElementById('lsi-timed').textContent = fmt(l4);
+      document.getElementById('lsi-quad').textContent = fmt(l5);
+      const rsi = scoreAclRsi(sp.aclRsi);
+      document.getElementById('sp-rsi-badge').textContent = rsi.avg !== null ? `ACL-RSI: ${rsi.avg}% — ${rsi.label}` : 'ACL-RSI: لم يُقيّم';
+      const vals = [l1, l2, l3, l4, l5].filter(x => x !== null);
+      const minLsi = vals.length ? Math.min(...vals) : null;
+      const badLanding = sp.landing.some(x => x.includes('Valgus') || x.includes('Stiff'));
+      const b = document.getElementById('sp-rts-badge');
+      if (minLsi !== null && minLsi >= 90 && rsi.valid && rsi.avg >= 65 && !badLanding) {
+        b.textContent = `معايير التماثل والنفسية مستوفاة (أدنى LSI: ${minLsi}%) — يتطلب قرار سريري شامل`;
+        b.className = 'px-3 py-1 rounded-full bg-emerald-600 text-white font-extrabold';
+      } else {
+        b.textContent = minLsi !== null ? `أدنى LSI: ${minLsi}% — يحتاج استكمال التأهيل` : 'أدخل قياسات القفز والقوة لحساب LSI';
+        b.className = 'px-3 py-1 rounded-full bg-amber-600 text-white font-extrabold';
+      }
+    }
+    function toggleLanding(i) { const opts = ['هبوط متوازن (Good Control)', 'دخول الركبة للداخل (Knee Valgus)', 'ميل جذع (Trunk Lean)', 'هبوط صلب (Stiff Landing)']; const a = ensureActive().ep.sports.landing, v = opts[i], p = a.indexOf(v); if (p >= 0) a.splice(p, 1); else a.push(v); saveAll(); renderSpecTab(); }
+    function setAclRsi(i, n) { const { ep } = ensureActive(); ep.sports.aclRsi[i] = (ep.sports.aclRsi[i] === n ? null : n); saveAll(); renderSpecTab(); }
+    function setSurg(k, v) { ensureActive().ep.surgery[k] = v; saveAll(); }
+    function toggleSgArr(arrK, idx) {
+      const lists = {
+        criteria: ['فرد كامل 0° للمفصل (Full Extension)', 'تفعيل رباعية بلا ترهل (No Quad Lag)', 'تورم خفيف/غائب (Minimal Effusion)', 'مشي طبيعي دون عرج (Normal Gait)'],
+        flags: ['احمرار متوسع/سخونة حول الجرح (Infection)', 'إفرازات أو صديد (Purulent Drainage)', 'حمى > 38° (Fever)', 'ألم وتورم وحرارة بالسمانة (Wells DVT Signs)']
+      };
+      const a = ensureActive().ep.surgery[arrK], v = lists[arrK][idx], p = a.indexOf(v);
+      if (p >= 0) a.splice(p, 1); else a.push(v); saveAll(); renderSpecTab();
+    }
+    function setVest(k, v) { ensureActive().ep.vest[k] = v; saveAll(); }
+    function setDhi(i, s) { const { ep } = ensureActive(); ep.vest.dhi[i] = (ep.vest.dhi[i] === s ? null : s); saveAll(); renderSpecTab(); }
+    function resetDhi() { ensureActive().ep.vest.dhi = Array(25).fill(null); saveAll(); renderSpecTab(); }
+    function setBbs(i, n) { const { ep } = ensureActive(); ep.balance.bbs[i] = (ep.balance.bbs[i] === n ? null : n); saveAll(); renderSpecTab(); }
+    function fillBbsAll(n) { ensureActive().ep.balance.bbs = Array(14).fill(n); saveAll(); renderSpecTab(); }
+    function resetBbs() { ensureActive().ep.balance.bbs = Array(14).fill(null); saveAll(); renderSpecTab(); }
+    function saveBal() {
+      const b = ensureActive().ep.balance;
+      b.falls = document.getElementById('b-falls').value; b.aid = document.getElementById('b-aid').value;
+      b.tug = document.getElementById('b-tug').value; b.sts = document.getElementById('b-sts').value;
+      b.sls = document.getElementById('b-sls').value; b.ct4 = document.getElementById('b-ct4').value;
+      saveAll(); updateMultiFallRisk();
+    }
+    function updateMultiFallRisk() {
+      const b = ensureActive().ep.balance;
+      const bbs = scoreBbs(b.bbs);
+      let pts = 0;
+      if (b.falls === '2') pts += 3; else if (b.falls === '1') pts += 1;
+      if (b.aid !== 'none') pts += 1;
+      if (b.tug && Number(b.tug) >= 13.5) pts += 2;
+      if (b.sts && Number(b.sts) >= 12) pts += 1;
+      if (b.sls && Number(b.sls) < 5) pts += 2;
+      if (b.ct4 && Number(b.ct4) < 20) pts += 1;
+      if (bbs.valid && bbs.total <= 20) pts += 3; else if (bbs.valid && bbs.total <= 40) pts += 2; else if (bbs.valid && bbs.total < 45) pts += 1;
+      const el = document.getElementById('fall-multi-badge');
+      if (pts >= 4) { el.textContent = 'خطر سقوط مرتفع (High Multi-Factor Risk)'; el.className = 'px-3.5 py-1.5 rounded-full bg-red-600 text-white font-extrabold'; }
+      else if (pts >= 2) { el.textContent = 'خطر سقوط متوسط (Moderate Risk)'; el.className = 'px-3.5 py-1.5 rounded-full bg-amber-600 text-white font-extrabold'; }
+      else { el.textContent = 'خطر سقوط منخفض (Low Risk)'; el.className = 'px-3.5 py-1.5 rounded-full bg-emerald-600 text-white font-extrabold'; }
+    }
+
+    // TAB 6: Treatment Plan
+    function renderPlanTab() {
+      const { pt, ep } = ensureActive(), pl = ep.plan;
+      updateContextStrip();
+      const conflicts = [];
+      MODS_CAT.forEach(m => { if (pl.mods[m.id]?.active && m.conflict && pt.chronic.includes(m.conflict)) conflicts.push(`⚠️ تعارض: «${m.name}» مع «${m.conflict}»!`); });
+      MAN_CAT.forEach(m => { if (pl.man[m.id]?.active && m.conflict && pt.chronic.includes(m.conflict)) conflicts.push(`⚠️ تعارض: «${m.name}» مع «${m.conflict}»!`); });
+      const ca = document.getElementById('plan-conflict-alert'); ca.innerHTML = conflicts.join('<br/>'); ca.classList.toggle('hidden', !conflicts.length);
+
+      document.getElementById('plan-mods-box').innerHTML = MODS_CAT.map(m => {
+        const s = pl.mods[m.id];
+        return `<div class="border rounded-xl p-2.5 space-y-1.5 ${s.active ? 'border-tealmed bg-teal-50/40' : 'bg-slate-50'}">
+          <label class="flex justify-between font-bold cursor-pointer"><span>${esc(m.name)}</span><input type="checkbox" ${s.active ? 'checked' : ''} onchange="setPlanMod('${m.id}','active',this.checked)" class="accent-teal-600"/></label>
+          <input type="text" value="${esc(s.note)}" placeholder="ملاحظة وتوجيه: العضلة، الشدة، المدة..." oninput="setPlanMod('${m.id}','note',this.value,true)" class="w-full rounded-lg border p-1.5 bg-white"/>
+        </div>`;
+      }).join('');
+      document.getElementById('plan-man-box').innerHTML = MAN_CAT.map(m => {
+        const s = pl.man[m.id];
+        return `<div class="border rounded-xl p-2.5 space-y-1.5 ${s.active ? 'border-navy bg-sky-50/40' : 'bg-slate-50'}">
+          <label class="flex justify-between font-bold cursor-pointer"><span>${esc(m.name)}</span><input type="checkbox" ${s.active ? 'checked' : ''} onchange="setPlanMan('${m.id}','active',this.checked)" class="accent-slate-800"/></label>
+          <input type="text" value="${esc(s.note)}" placeholder="ملاحظة وتوجيه: المفصل/الفقرة، الدرجة، التكرار..." oninput="setPlanMan('${m.id}','note',this.value,true)" class="w-full rounded-lg border p-1.5 bg-white"/>
+        </div>`;
+      }).join('');
+
+      document.getElementById('pl-mdt-en').checked = !!pl.mdt.enabled;
+      document.getElementById('pl-mdt-class').value = pl.mdt.classification || '';
+      document.getElementById('pl-mdt-dp').value = pl.mdt.dp || '';
+      document.getElementById('pl-mdt-note').value = pl.mdt.note || '';
+      document.getElementById('plan-progs-list').innerHTML = pl.programs.map((pr, i) => `<div class="bg-white border rounded-xl p-2 flex justify-between items-center"><span><strong>${esc(pr.name)}</strong> — ${esc(pr.note)}</span><button onclick="ensureActive().ep.plan.programs.splice(${i},1);saveAll();renderPlanTab()" class="text-red-600 font-bold">✕</button></div>`).join('');
+
+      document.getElementById('pl-ex-phases').innerHTML = [['p1', '1: حماية'], ['p2', '2: حركة'], ['p3', '3: تقوية'], ['p4', '4: رياضة']].map(([id, l]) => `<button onclick="activeExPhase='${id}';renderPlanTab()" class="px-2.5 py-1 rounded-lg border font-bold ${activeExPhase === id ? 'bg-navy text-white' : 'bg-slate-50'}">${l}</button>`).join('');
+      document.getElementById('pl-ex-list').innerHTML = pl.exercises[activeExPhase].map((e, i) => `
+        <div class="border rounded-xl p-2.5 space-y-1 ${e.active ? 'border-tealmed bg-teal-50/30' : 'bg-slate-50'}">
+          <div class="flex justify-between items-center"><label class="flex items-center gap-2 font-bold cursor-pointer"><input type="checkbox" ${e.active ? 'checked' : ''} onchange="ensureActive().ep.plan.exercises['${activeExPhase}'][${i}].active=this.checked;saveAll();renderPlanTab()" class="accent-teal-600"/>${esc(e.name)}</label><span class="font-bold text-tealmed">${esc(e.dose)}</span></div>
+          <input type="text" value="${esc(e.note)}" placeholder="ملاحظة وتوجيه: التكرار، المكان، العضلة..." oninput="ensureActive().ep.plan.exercises['${activeExPhase}'][${i}].note=this.value;saveAll()" class="w-full rounded-lg border p-1.5 bg-white"/>
+        </div>`).join('');
+    }
+    function setPlanMod(id, k, v, silent = false) { ensureActive().ep.plan.mods[id][k] = v; saveAll(); if (!silent) renderPlanTab(); }
+    function setPlanMan(id, k, v, silent = false) { ensureActive().ep.plan.man[id][k] = v; saveAll(); if (!silent) renderPlanTab(); }
+    function setPlanMdt(k, v) { ensureActive().ep.plan.mdt[k] = v; saveAll(); }
+    function addCustomProgram() { const n = document.getElementById('new-prog-name').value.trim(); if (!n) return; ensureActive().ep.plan.programs.push({ name: n, note: document.getElementById('new-prog-note').value.trim() }); document.getElementById('new-prog-name').value = ''; document.getElementById('new-prog-note').value = ''; logAudit(`إضافة برنامج علاجي: ${n}`); saveAll(); renderPlanTab(); }
+    function addCustomEx() { const n = document.getElementById('new-ex-n').value.trim(); if (!n) return; ensureActive().ep.plan.exercises[activeExPhase].push({ name: n, dose: document.getElementById('new-ex-d').value || '3×12', active: true, note: '' }); document.getElementById('new-ex-n').value = ''; saveAll(); renderPlanTab(); }
+
+    // TAB 7: Sessions & Progress (Baseline vs Follow-up + MCID vs MDC)
+    function renderPocTab() {
+      const p = ensureActive().ep.poc;
+      updateContextStrip();
+      document.getElementById('poc-tot').value = p.total;
+      document.getElementById('poc-freq').value = p.freq;
+      document.getElementById('poc-start').value = p.start;
+      document.getElementById('poc-bn').value = p.baseNprs;
+      document.getElementById('poc-met').value = p.metric || 'ODI';
+      updatePoc(false);
+    }
+    function updatePoc(write = true) {
+      const p = ensureActive().ep.poc;
+      if (write) {
+        p.total = Math.max(1, Number(document.getElementById('poc-tot').value) || 1);
+        p.freq = Math.max(1, Number(document.getElementById('poc-freq').value) || 1);
+        p.start = document.getElementById('poc-start').value;
+        p.baseNprs = Number(document.getElementById('poc-bn').value) || 0;
+        p.metric = document.getElementById('poc-met').value;
+        saveAll();
+      }
+      const att = p.sessions.filter(s => s.status === 'attended');
+      const plannedEnd = addDays(p.start, Math.round((p.total - 1) * (7 / p.freq)));
+      const last = att[att.length - 1];
+      const baseFunc = att.length ? att[0].func : p.baseFunc;
+      const ch = last ? interpretClinicalChange(p.metric, baseFunc, last.func) : { text: '—', cls: 'text-slate-400' };
+      document.getElementById('poc-kpis').innerHTML = `
+        <div class="bg-slate-50 border rounded-xl p-2"><div class="text-slate-500">الحضور</div><div class="text-base font-extrabold text-tealmed">${att.length} / ${p.total}</div></div>
+        <div class="bg-slate-50 border rounded-xl p-2"><div class="text-slate-500">تاريخ الإغلاق المخطط</div><div class="font-extrabold text-navy">${plannedEnd || '-'}</div></div>
+        <div class="bg-slate-50 border rounded-xl p-2"><div class="text-slate-500">تغير الألم NPRS</div><div class="font-extrabold text-navy">${last ? `${p.baseNprs} ← ${last.nprs}` : '—'}</div></div>
+        <div class="bg-slate-50 border rounded-xl p-2"><div class="text-slate-500">التغير الوظيفي (${esc(p.metric)})</div><div class="text-[11px] font-extrabold mt-0.5 px-1.5 py-0.5 rounded ${ch.cls}">${ch.text}</div></div>`;
+
+      document.getElementById('poc-tbody').innerHTML = p.sessions.map((s, i) => {
+        const interp = s.status === 'attended' ? interpretClinicalChange(p.metric, baseFunc, s.func) : { text: '—', cls: 'text-slate-400' };
+        return `<tr class="border-b">
+          <td class="p-1.5 border font-bold">#${s.num}</td>
+          <td class="p-1 border"><input type="date" value="${s.date}" onchange="ensureActive().ep.poc.sessions[${i}].date=this.value;updatePoc(false)" class="bg-transparent text-center"/></td>
+          <td class="p-1 border text-[11px]">${docBadgeHtml(s.docId)}</td>
+          <td class="p-1 border"><select onchange="ensureActive().ep.poc.sessions[${i}].status=this.value;updatePoc(false)" class="border rounded p-1 bg-white font-bold"><option value="attended" ${s.status === 'attended' ? 'selected' : ''}>حضر</option><option value="no_show" ${s.status === 'no_show' ? 'selected' : ''}>غياب</option></select></td>
+          <td class="p-1 border"><input type="number" min="0" max="10" value="${s.nprs}" oninput="ensureActive().ep.poc.sessions[${i}].nprs=Number(this.value);updatePoc(false)" class="w-12 text-center bg-slate-50 rounded font-bold"/></td>
+          <td class="p-1 border"><input type="number" step="0.1" value="${s.func}" oninput="ensureActive().ep.poc.sessions[${i}].func=Number(this.value);updatePoc(false)" class="w-14 text-center bg-slate-50 rounded font-bold"/></td>
+          <td class="p-1 border"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${interp.cls}">${interp.text}</span></td>
+          <td class="p-1 border"><input type="text" value="${esc(s.note)}" oninput="ensureActive().ep.poc.sessions[${i}].note=this.value;saveAll()" class="w-full min-w-[100px] bg-slate-50 rounded p-1"/></td>
+          <td class="p-1 border"><button onclick="ensureActive().ep.poc.sessions.splice(${i},1);updatePoc(false)" class="text-red-600 font-bold">✕</button></td>
+        </tr>`;
+      }).join('');
+
+      const W = 460, H = 115, pad = 20, maxX = Math.max(2, p.total);
+      const xP = i => pad + ((i - 1) / (maxX - 1)) * (W - pad * 2), yP = v => H - pad - (Math.max(0, Math.min(10, v)) / 10) * (H - pad * 2);
+      const path = att.map((s, i) => `${i ? 'L' : 'M'} ${xP(i + 1)} ${yP(s.nprs)}`).join(' ');
+      document.getElementById('poc-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-28 bg-slate-50 rounded-xl border">${path ? `<path d="${path}" fill="none" stroke="#0D9488" stroke-width="3"/>` : ''}${att.map((s, i) => `<circle cx="${xP(i + 1)}" cy="${yP(s.nprs)}" r="4" fill="#0D9488"/>`).join('')}</svg>`;
+    }
+    function addSession(st) {
+      const p = ensureActive().ep.poc, n = p.sessions.length;
+      p.sessions.push({ num: n + 1, date: addDays(p.start, Math.round(n * (7 / p.freq))), docId: activeDoctorId, status: st, nprs: p.baseNprs, func: p.baseFunc, note: '' });
+      logAudit(`تسجيل جلسة #${n + 1}`); saveAll(); updatePoc(false);
+    }
+
+    // TAB 8: Referrals, Automated Psychometric Unit Tests & Audit Trail
+    function renderRefQaTab() {
+      const { ep } = ensureActive();
+      updateContextStrip();
+      document.getElementById('ref-list').innerHTML = ep.referrals.length ? ep.referrals.map((r, i) => `
+        <div class="border rounded-xl p-2.5 bg-slate-50 flex justify-between items-center">
+          <div><span class="px-2 py-0.5 rounded bg-navy text-white text-[10px] font-bold">${r.type === 'internal' ? 'داخلي' : 'خارجي'}</span> <strong class="mr-1">${esc(r.dept)}</strong> (${esc(r.prio)}) — ${esc(r.reason)}</div>
+          <button onclick="ensureActive().ep.referrals.splice(${i},1);saveAll();renderRefQaTab()" class="text-red-600 font-bold">✕</button>
+        </div>`).join('') : '<p class="text-slate-400 text-center py-3">لا توجد تحويلات مسجلة</p>';
+      document.getElementById('audit-trail-box').innerHTML = ep.auditLog.length ? ep.auditLog.map(a => `<div class="p-1.5 bg-slate-50 border rounded-lg flex justify-between"><span><strong>${esc(a.doc)}:</strong> ${esc(a.action)}</span><span class="text-slate-400 font-mono text-[10px]">${esc(a.ts)}</span></div>`).join('') : '<p class="text-slate-400">لا توجد تعديلات مسجلة بعد</p>';
+    }
+    function addReferral() {
+      const dept = document.getElementById('ref-dept').value.trim(); if (!dept) { showToast('أدخل القسم/التخصص'); return; }
+      ensureActive().ep.referrals.unshift({
+        type: document.getElementById('ref-type').value, dept,
+        prio: document.getElementById('ref-prio').value,
+        reason: document.getElementById('ref-reason').value.trim(),
+        date: new Date().toISOString().split('T')[0]
+      });
+      document.getElementById('ref-dept').value = ''; document.getElementById('ref-reason').value = '';
+      logAudit(`إنشاء تحويل طبي إلى ${dept}`); saveAll(); renderRefQaTab(); showToast('تم حفظ التحويل الطبي');
+    }
+    function triggerUrgentReferral(reason) {
+      switchTab(7);
+      document.getElementById('ref-type').value = 'external';
+      document.getElementById('ref-dept').value = 'طب الطوارئ / استشاري مختص (Emergency Referral)';
+      document.getElementById('ref-prio').value = '🔴 طارئ فوري (Emergency / Red Flag)';
+      document.getElementById('ref-reason').value = reason;
+      showToast('تم تجهيز نموذج الإحالة الطارئة — اضغط حفظ التحويل');
+    }
+
+    // Gold-Standard Automated Unit Test Suite (12 Verified Checks)
+    function collectVerificationTests() {
+      const tests = [];
+      const rSpadi = scoreSpadi([6, 6, 6, 5, 5, 5, 5, 5, 5, 5, 4, 4, 4]);
+      tests.push({ ok: rSpadi.valid && rSpadi.painPct === 56 && rSpadi.disPct === 46.3 && rSpadi.totalPct === 51.1, msg: `SPADI (50/50 بدون تقريب مزدوج): Pain=${rSpadi.painPct}%، Dis=${rSpadi.disPct}%، الإجمالي=${rSpadi.totalPct}% (المتوقع 51.1%)` });
+
+      const rSpadiInv = scoreSpadi([5, 5, 5, null, null, 4, 4, 4, 4, 4, 4, 4, 4]);
+      tests.push({ ok: !rSpadiInv.valid, msg: `SPADI قاعدة البنود الناقصة (3/5 ألم ← غير مكتمل): ${!rSpadiInv.valid ? 'ناجح' : 'فشل'}` });
+
+      const rLefs = scoreLefs([4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 1, 1, null, null, 4]);
+      tests.push({ ok: rLefs.valid && rLefs.score === 63 && rLefs.imputed === 2, msg: `LEFS التعويض الطبقي حسب فئة الصعوبة: ${rLefs.score}/80 (المتوقع 63)` });
+
+      const rDash = scoreQuickDash(Array(11).fill(3));
+      tests.push({ ok: rDash.valid && rDash.score === 50, msg: `QuickDASH المعادلة القياسية: ${rDash.score}% (المتوقع 50%)` });
+
+      const rKoos = scoreKoosJr([1, 1, 0, 1, 0, 0, 1]);
+      tests.push({ ok: rKoos.valid && rKoos.score === 76.3, msg: `KOOS-JR جدول Rasch الرسمي (Raw 4/28): ${rKoos.score}` });
+
+      const lsiStd = calcLsi(180, 200, false), lsiTime = calcLsi(2.0, 1.8, true);
+      tests.push({ ok: lsiStd === 90 && lsiTime === 90, msg: `حاسبة LSI (مسافة=${lsiStd}% | زمن معكوس=${lsiTime}%)` });
+
+      tests.push({ ok: ACL_RSI_6.length === 6 && ACL_RSI_6.some(x => x.q.includes('fearful')), msg: `ACL-RSI النسخة المختصرة المنشورة (6 بنود): ناجح` });
+
+      const rBbs43 = scoreBbs([4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 2, 2, 1, 1]);
+      const rDhiZero = scoreDhi(Array(25).fill(0));
+      const rDhiHigh = scoreDhi(Array(25).fill(4));
+      tests.push({ ok: rBbs43.valid && rBbs43.total === 43 && rBbs43.caution && rDhiZero.valid && !rDhiHigh.label.includes('سقوط'), msg: `تفسير BBS الموحد (43/56 + انتباه <45) وفصل DHI عن خطر السقوط: ناجح` });
+
+      const xss = esc('<img src=x onerror=alert(1)>');
+      tests.push({ ok: !xss.includes('<img') && xss.includes('&lt;img'), msg: `تعقيم XSS للبيانات السريرية: ناجح` });
+
+      const ch = interpretClinicalChange('SPADI', 60, 48);
+      tests.push({ ok: ch.text.includes('≥ MCID < MDC'), msg: `الفصل بين MCID و MDC (SPADI +12%): ناجح` });
+
+      const guarded = normalizeEpisode({ spine: null, plan: null, periphQ: null });
+      tests.push({ ok: guarded.spine.odi.length === 10 && guarded.periphQ.spadi.length === 13, msg: `حارس سلامة البيانات الفاسدة (Null Schema Guard): ناجح` });
+
+      const spineHtml = document.getElementById('tab-2')?.innerHTML || '';
+      const spineClean = !/mckenzie|ماكينزي/i.test(spineHtml);
+      const allTabsMounted = TABS.every((_, i) => document.getElementById('tb-' + i) && document.getElementById('tab-' + i));
+      tests.push({ ok: allTabsMounted && spineClean, msg: `سلامة التبويبات التسعة وخلو تبويب العمود الفقري من McKenzie: ${allTabsMounted && spineClean ? 'ناجح' : 'فشل'}` });
+
+      return tests;
+    }
+
+    function runPsychometricUnitTests() {
+      const tests = collectVerificationTests();
+      document.getElementById('qa-unit-results').innerHTML = tests.map(t => `
+        <div class="p-2.5 rounded-xl border font-bold ${t.ok ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-red-50 border-red-400 text-red-900'}">
+          ${t.ok ? '✅' : '❌'} ${esc(t.msg)}
+        </div>`).join('');
+      showToast(`اكتملت اختبارات التحقق: ${tests.filter(t => t.ok).length}/${tests.length} ناجح`);
+    }
+
+    function openPublishModal() {
+      const tests = collectVerificationTests();
+      const passed = tests.filter(t => t.ok).length;
+      const allOk = passed === tests.length;
+      const banner = document.getElementById('pub-status-banner');
+      banner.textContent = allOk
+        ? `✅ النظام اجتاز جميع فحوصات الجاهزية (${passed}/${tests.length}) — جاهز للنشر التجريبي والمشاركة!`
+        : `⚠️ اجتاز النظام ${passed}/${tests.length} فحصاً — راجع العناصر الحمراء قبل النشر.`;
+      banner.className = 'rounded-xl p-3 border font-extrabold ' + (allOk ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : 'bg-amber-50 border-amber-300 text-amber-900');
+      document.getElementById('pub-checks-list').innerHTML = tests.map(t => `
+        <div class="p-2 rounded-lg border text-[11px] font-bold ${t.ok ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900' : 'bg-red-50 border-red-300 text-red-900'}">
+          ${t.ok ? '✅' : '❌'} ${esc(t.msg)}
+        </div>`).join('');
+      openModal('publish-modal');
+    }
+
+    function downloadPublishHtml() {
+      try {
+        const clone = document.documentElement.cloneNode(true);
+        ['doctors-modal', 'new-pt-modal', 'transfer-doc-modal', 'backup-modal', 'publish-modal', 'toast'].forEach(id => {
+          const el = clone.querySelector('#' + id);
+          if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
+        });
+        const fullHtml = '<!DOCTYPE html>\n' + clone.outerHTML;
+        const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'index.html';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        showToast('تم تحميل ملف النشر التجريبي (index.html) بنجاح ✓');
+      } catch (e) {
+        showToast('تعذر تحميل الملف — يمكنك نسخه مباشرة من المحرر');
+      }
+    }
+
+    // TAB 9: Unified Report & Referral Letter
+    function renderReportTab() {
+      const { pt, ep } = ensureActive();
+      updateContextStrip();
+      ['full', 'ref', 'emr'].forEach(k => {
+        const el = document.getElementById('rm-' + k);
+        if (el) el.className = (repMode === k || (repMode === 'referral' && k === 'ref')) ? 'px-3 py-1.5 rounded-lg font-extrabold bg-navy text-white' : 'px-3 py-1.5 rounded-lg font-bold text-slate-600';
+      });
+      const box = document.getElementById('report-container');
+      if (repMode === 'referral') {
+        const ref = ep.referrals[0];
+        box.innerHTML = `<div class="space-y-3 text-xs leading-relaxed">
+          <div class="flex justify-between border-b-2 border-navy pb-2"><h1 class="text-lg font-extrabold text-navy">خطاب تحويل طبي رسمي (Medical Referral Letter)</h1><span class="font-mono font-bold">${esc(pt.fileId)}</span></div>
+          ${ref ? `<div><strong>نوع التحويل:</strong> ${ref.type === 'internal' ? 'داخلي' : 'خارجي'} | <strong>القسم:</strong> ${esc(ref.dept)} | <strong>الأولوية:</strong> ${esc(ref.prio)}</div>
+          <div><strong>المريض:</strong> ${esc(pt.name)} (${esc(pt.age)} / ${esc(pt.gender)}) | <strong>التشخيص:</strong> ${esc(ep.diagnosis)}</div>
+          <div class="bg-slate-50 border rounded-xl p-3"><strong>السبب السريري والإجراء المطلوب:</strong><br/>${esc(ref.reason)}</div>` : '<p class="text-slate-400">لا يوجد تحويل مسجل — أضفه من التبويب 8.</p>'}
+          <div class="pt-6 flex justify-between font-bold"><span>الطبيب المحوِّل: ${docBadgeHtml(ep.doctorId)}</span><span>التوقيع والختم: ......................</span></div>
+        </div>`;
+        return;
+      }
+
+      const qs = [];
+      const odi = scoreOdiNdi(ep.spine.odi, 'odi'); if (odi.answered) qs.push(`ODI: ${odi.valid ? `${odi.pct}% (${odi.sum}/${odi.max}) — ${odi.label}` : odi.label}`);
+      const ndi = scoreOdiNdi(ep.spine.ndi, 'ndi'); if (ndi.answered) qs.push(`NDI: ${ndi.valid ? `${ndi.pct}% (${ndi.sum}/${ndi.max}) — ${ndi.label}` : ndi.label}`);
+      const qd = scoreQuickDash(ep.periphQ.quickdash); if (qd.answered) qs.push(qd.text);
+      const sp = scoreSpadi(ep.periphQ.spadi); if (sp.answered) qs.push(sp.text);
+      const lf = scoreLefs(ep.periphQ.lefs); if (lf.answered) qs.push(lf.text);
+      const kj = scoreKoosJr(ep.periphQ.koosjr); if (kj.answered) qs.push(kj.text);
+      const dh = scoreDhi(ep.vest.dhi); if (dh.answered) qs.push(`DHI: ${dh.total}/100 (P:${dh.p}, E:${dh.e}, F:${dh.f}) — ${dh.label}`);
+      const bb = scoreBbs(ep.balance.bbs); if (bb.answered) qs.push(`BBS: ${bb.valid ? `${bb.total}/56 — ${bb.label}` : bb.label}`);
+      const rs = scoreAclRsi(ep.sports.aclRsi); if (rs.answered) qs.push(`ACL-RSI: ${rs.avg}% — ${rs.label}`);
+
+      const mods = MODS_CAT.filter(m => ep.plan.mods[m.id]?.active).map(m => `<li><strong>${esc(m.name)}</strong>${ep.plan.mods[m.id].note ? ` — <em>${esc(ep.plan.mods[m.id].note)}</em>` : ''}</li>`).join('');
+      const mans = MAN_CAT.filter(m => ep.plan.man[m.id]?.active).map(m => `<li><strong>${esc(m.name)}</strong>${ep.plan.man[m.id].note ? ` — <em>${esc(ep.plan.man[m.id].note)}</em>` : ''}</li>`).join('');
+      const mdtLi = ep.plan.mdt.enabled ? `<li><strong>برنامج ماكينزي MDT (${esc(ep.plan.mdt.classification)}):</strong> ${esc(ep.plan.mdt.dp)} — <em>${esc(ep.plan.mdt.note)}</em></li>` : '';
+      const progs = ep.plan.programs.map(p => `<li><strong>${esc(p.name)}:</strong> ${esc(p.note)}</li>`).join('');
+      const exs = Object.values(ep.plan.exercises).flat().filter(e => e.active).map(e => `<li><strong>${esc(e.name)}</strong> [${esc(e.dose)}]${e.note ? ` — <em>${esc(e.note)}</em>` : ''}</li>`).join('');
+
+      const html = `<div class="space-y-4 text-xs">
+        <div class="flex justify-between border-b-2 border-navy pb-3"><div><h1 class="text-lg font-extrabold text-navy">التقرير الطبي الموحد للعلاج الطبيعي والتأهيل</h1><p class="text-slate-500">${esc(ep.label)} — ${esc(ep.createdAt)}</p></div><div class="text-left"><div><strong>رقم الملف:</strong> ${esc(pt.fileId)}</div><div><strong>الطبيب:</strong> ${docBadgeHtml(ep.doctorId)}</div></div></div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-50 p-3 rounded-xl border"><div><strong>المريض:</strong> ${esc(pt.name)}</div><div><strong>العمر/الجنس:</strong> ${esc(pt.age)}/${esc(pt.gender)}</div><div><strong>التشخيص:</strong> ${esc(ep.diagnosis)}</div><div><strong>الألم NPRS:</strong> ${ep.pain.rest}/${ep.pain.move}/10</div></div>
+        <div><h3 class="font-extrabold text-navy text-sm border-b pb-1 mb-1">1. تقييم العمود الفقري (Spine Assessment)</h3><div>المنطقة: ${esc(ep.spine.region)} | التصنيف الميكانيكي: ${esc(ep.spine.mdt.classification)} | الاتجاه التفضيلي: ${esc(ep.spine.mdt.dp || '-')}</div></div>
+        ${qs.length ? `<div><h3 class="font-extrabold text-navy text-sm border-b pb-1 mb-1">2. نتائج المقاييس الوظيفية المعتمدة (Outcome Measures)</h3><ul class="list-disc pr-5 space-y-0.5">${qs.map(q => `<li>${esc(q)}</li>`).join('')}</ul></div>` : ''}
+        <div><h3 class="font-extrabold text-navy text-sm border-b pb-1 mb-1">3. الخطة العلاجية والتوجيهات (Treatment Plan)</h3><ul class="list-disc pr-5 space-y-0.5">${mods}${mans}${mdtLi}${progs}${exs || '<li>لم تُحدد إجراءات بعد</li>'}</ul></div>
+        <div><h3 class="font-extrabold text-navy text-sm border-b pb-1 mb-1">4. سجل الجلسات (${ep.poc.sessions.length})</h3>${ep.poc.sessions.map(s => `<div>• #${s.num} (${s.date}) — ${docBadgeHtml(s.docId)} | NPRS ${s.nprs}/10 | ${esc(ep.poc.metric)} ${s.func} | ${esc(s.note)}</div>`).join('') || 'لا توجد جلسات'}</div>
+      </div>`;
+
+      const emrPlain = [
+        `=== التقرير الطبي الموحد (${pt.fileId}) ===`,
+        `المريض: ${pt.name} (${pt.age}/${pt.gender}) | التشخيص: ${ep.diagnosis}`,
+        `الألم NPRS: راحة ${ep.pain.rest}/10 | حركة ${ep.pain.move}/10`,
+        `العمود الفقري: ${ep.spine.region} | التصنيف الميكانيكي: ${ep.spine.mdt.classification} | الاتجاه التفضيلي: ${ep.spine.mdt.dp || '-'}`,
+        qs.length ? `المقاييس الوظيفية:\n- ${qs.join('\n- ')}` : '',
+        `الجلسات المسجلة: ${ep.poc.sessions.length}`
+      ].filter(Boolean).join('\n');
+      box.innerHTML = repMode === 'emr' ? `<pre class="whitespace-pre-wrap font-sans text-xs bg-slate-50 p-4 rounded-xl border">${esc(emrPlain)}</pre>` : html;
+    }
+
+    // Backup / Utilities
+    function exportAllDB() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ doctors, patients }, null, 2)], { type: 'application/json' })); a.download = 'PT_Clinic_V11_Backup.json'; a.click(); showToast('تم تصدير النسخة الاحتياطية'); }
+    function importDB(f) {
+      if (!f) return; const r = new FileReader();
+      r.onload = async e => {
+        try {
+          const d = JSON.parse(e.target.result);
+          for (const doc of (d.doctors || [])) await dbPut('doctors', doc);
+          for (const p of (d.patients || [])) await dbPut('patients', normalizePatient(p));
+          doctors = await dbGetAll('doctors'); patients = (await dbGetAll('patients')).map(normalizePatient);
+          renderDocSelectors(); renderRegistry(); closeModal('backup-modal'); showToast('تم الاستيراد والدمج بنجاح');
+        } catch (err) { showToast('ملف JSON غير صالح'); }
+      }; r.readAsText(f);
+    }
+    function copyReport() { const ta = document.createElement('textarea'); ta.value = document.getElementById('report-container').innerText; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); showToast('تم نسخ التقرير'); } catch (e) {} document.body.removeChild(ta); }
+    function openModal(id) { const m = document.getElementById(id); if (m) { m.classList.remove('hidden'); m.classList.add('flex'); } }
+    function closeModal(id) { const m = document.getElementById(id); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } }
+    function showToast(msg) { const t = document.getElementById('toast'); document.getElementById('toast-msg').textContent = msg; t.classList.remove('hidden'); t.classList.add('flex'); setTimeout(() => { t.classList.add('hidden'); t.classList.remove('flex'); }, 2600); }
+  </script>
+</body>
+</html>
