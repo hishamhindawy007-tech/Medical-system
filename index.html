@@ -111,7 +111,7 @@
         <h3 class="text-base font-extrabold text-navy">💾 النسخ الاحتياطي والاستعادة (JSON Backup)</h3>
         <button onclick="closeModal('backup-modal')" class="w-8 h-8 rounded-lg bg-slate-100 font-bold">✕</button>
       </div>
-      <p class="text-slate-600">تُحفظ البيانات محلياً في قاعدة بيانات IndexedDB عالية السعة. يُنصح بأخذ نسخة احتياطية دورية.</p>
+      <p class="text-slate-600">تُحفظ البيانات محلياً في المتصفح. النسخة الاحتياطية JSON غير مشفّرة؛ لا تستخدم بيانات مرضى حقيقية على جهاز أو حساب غير محمي. هذا النظام لا يوفر مصادقة مستخدمين أو تشفيراً شاملاً أو صلاحيات وصول، ولا يُعد متوافقاً تلقائياً مع متطلبات الخصوصية والسجلات الطبية.</p>
       <div class="grid grid-cols-1 gap-2">
         <button onclick="exportAllDB()" class="py-2.5 rounded-xl bg-navy text-white font-extrabold">⬇️ تصدير قاعدة بيانات المركز كاملة (JSON)</button>
         <label class="py-2.5 rounded-xl border-2 border-dashed border-tealmed bg-teal-50 text-navy font-extrabold text-center cursor-pointer">
@@ -928,7 +928,7 @@
         const idx = d[st].findIndex(x => x[keyField] === obj[keyField]);
         if (idx >= 0) d[st][idx] = obj; else d[st].unshift(obj);
         localStorage.setItem(LS_FALLBACK_KEY, JSON.stringify(d));
-      } catch (e) {}
+      } catch (e) { throw e; }
     }
     const dbGetAll = st => new Promise(res => {
       if (!idb || useLocalFallback) return res(readLsFallback()[st] || []);
@@ -938,15 +938,19 @@
         r.onerror = () => res(readLsFallback()[st] || []);
       } catch (e) { res(readLsFallback()[st] || []); }
     });
-    const dbPut = (st, obj) => new Promise(res => {
-      writeLsFallback(st, obj);
-      if (!idb || useLocalFallback) return res(true);
+    const dbPut = (st, obj) => new Promise((resolve, reject) => {
+      if (!idb || useLocalFallback) {
+        try { writeLsFallback(st, obj); resolve(true); }
+        catch (err) { reject(err); }
+        return;
+      }
       try {
         const tx = idb.transaction(st, 'readwrite');
         tx.objectStore(st).put(obj);
-        tx.oncomplete = () => res(true);
-        tx.onerror = () => res(false);
-      } catch (e) { res(false); }
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error || new Error('تعذر حفظ البيانات في IndexedDB'));
+        tx.onabort = () => reject(tx.error || new Error('تم إلغاء عملية الحفظ'));
+      } catch (err) { reject(err); }
     });
 
     // =========================================================================
@@ -993,8 +997,7 @@
       }
     };
 
-    // Peripheral 8 Joints (Tab 4)
-    const PERIPH_CAT = {
+    // Peripheral 8 Joints (Tab 4)    const PERIPH_CAT = {
       shoulder: { name: 'الكتف (Shoulder)', rom: [['ثني Flexion', 180], ['مد Extension', 60], ['إبعاد Abduction', 180], ['دوران خارجي ER', 90], ['دوران داخلي IR', 70]], mmt: ['الدالية Deltoid', 'فوق الشوكة Supraspinatus', 'المدورة الخارجية ER', 'تحت الكتف Subscapularis'], tests: ['Neer Impingement', 'Hawkins-Kennedy', 'Empty Can (Jobe)', 'Apprehension & Relocation'] },
       elbow: { name: 'الكوع (Elbow)', rom: [['ثني Flexion', 150], ['نقص فرد Ext Lag', 0], ['استلقاء Supination', 80], ['كب Pronation', 80]], mmt: ['ذات الرأسين Biceps', 'ثلاثية الرؤوس Triceps', 'باسطات الساعد'], tests: ["Cozen's Test", "Golfer's Elbow", 'Valgus/Varus Stress'] },
       wrist: { name: 'الرسغ والكف (Wrist)', rom: [['ثني Flexion', 80], ['مد Extension', 70], ['انحراف كعبري RD', 20], ['انحراف زندي UD', 30]], mmt: ['مثنيات الرسغ', 'باسطات الرسغ', 'قوة القبضة Grip'], tests: ["Phalen's Test", "Tinel's Sign", "Finkelstein's Test", 'TFCC Load'] },
@@ -1110,12 +1113,12 @@
     ];
 
     const CHANGE_BENCHMARKS = {
-      ODI:       { dir: 'lower',  mcid: 10, mdc: 12.8, unit: '%' },
-      NDI:       { dir: 'lower',  mcid: 10, mdc: 10,   unit: '%' },
-      SPADI:     { dir: 'lower',  mcid: 10, mdc: 18,   unit: '%' },
-      QuickDASH: { dir: 'lower',  mcid: 11, mdc: 11,   unit: '%' },
-      LEFS:      { dir: 'higher', mcid: 9,  mdc: 9,    unit: 'نقطة' },
-      KOOS:      { dir: 'higher', mcid: 10, mdc: 11,   unit: 'نقطة' }
+      ODI:       { dir: 'lower',  mcid: 10, mdc: 12.8, unit: '%', provisional: true },
+      NDI:       { dir: 'lower',  mcid: 10, mdc: 10,   unit: '%', provisional: true },
+      SPADI:     { dir: 'lower',  mcid: 10, mdc: 18,   unit: '%', provisional: true },
+      QuickDASH: { dir: 'lower',  mcid: 11, mdc: 11,   unit: '%', provisional: true },
+      LEFS:      { dir: 'higher', mcid: 9,  mdc: 9,    unit: 'نقطة', provisional: true },
+      KOOS:      { dir: 'higher', mcid: 10, mdc: 11,   unit: 'نقطة', provisional: true }
     };
 
     // =========================================================================
@@ -1161,36 +1164,17 @@
       return { answered: totalAns, valid: true, painPct, disPct, totalPct, text: `SPADI: ${totalPct}% (Pain ${painPct}% + Dis ${disPct}% ÷ 2) — ${sev}` };
     }
 
-    // Clinical difficulty tiers for LEFS 20 items (0=Easy, 1=Moderate, 2=Hard, 3=High-Demand)
-    const LEFS_DIFFICULTY_BANDS = [1, 2, 1, 0, 0, 2, 1, 0, 2, 1, 1, 2, 1, 1, 0, 3, 3, 3, 3, 0];
-
+    // LEFS: use the standard 20-item raw sum only; do not impute missing answers.
     function scoreLefs(arr) {
       const a = Array.isArray(arr) ? arr.slice(0, 20) : [];
-      const answeredIdx = [];
-      a.forEach((v, i) => { if (typeof v === 'number' && v >= 0 && v <= 4) answeredIdx.push(i); });
-      const n = answeredIdx.length;
-      if (!n) return { answered: 0, valid: false, score: null, imputed: 0, text: 'LEFS: لم يُعبّأ' };
-      if (n < 16) return { answered: n, valid: false, score: null, imputed: 0, text: `LEFS: غير مكتمل (${n}/20 — يلزم ≥16 بنداً)` };
-      const overallMean = answeredIdx.reduce((s, i) => s + a[i], 0) / n;
-      let total = 0, imputedCount = 0;
-      for (let i = 0; i < 20; i++) {
-        if (typeof a[i] === 'number' && a[i] >= 0 && a[i] <= 4) {
-          total += a[i];
-        } else {
-          const tier = LEFS_DIFFICULTY_BANDS[i];
-          const peerVals = [];
-          for (let j = 0; j < 20; j++) {
-            if (LEFS_DIFFICULTY_BANDS[j] === tier && typeof a[j] === 'number' && a[j] >= 0 && a[j] <= 4) peerVals.push(a[j]);
-          }
-          total += peerVals.length ? (peerVals.reduce((x, y) => x + y, 0) / peerVals.length) : overallMean;
-          imputedCount++;
-        }
-      }
-      const score = Math.round(total * 10) / 10;
-      const pct = Math.round((score / 80) * 100);
-      const lbl = score >= 61 ? 'وظيفة ممتازة' : score >= 41 ? 'وظيفة متوسطة' : 'قصور وظيفي';
-      const impTag = imputedCount > 0 ? ` [تعويض طبقي لـ ${imputedCount} بنود]` : '';
-      return { answered: n, valid: true, score, pct, imputed: imputedCount, text: `LEFS: ${score}/80 (${pct}%) — ${lbl}${impTag}` };
+      const answered = a.filter(v => Number.isInteger(v) && v >= 0 && v <= 4).length;
+      if (answered !== 20) return {
+        answered, valid: false, score: null, imputed: 0,
+        text: answered ? `LEFS: غير مكتمل (${answered}/20) — لا تُحسب الدرجة حتى استكمال البنود` : 'LEFS: لم يُعبّأ'
+      };
+      const score = a.reduce((sum, v) => sum + v, 0);
+      return { answered: 20, valid: true, score, pct: Math.round(score / 80 * 100), imputed: 0,
+        text: `LEFS: ${score}/80 (${Math.round(score / 80 * 100)}%) — الدرجة الخام؛ التفسير السريري يعتمد على السياق` };
     }
 
     function scoreQuickDash(arr) {
@@ -1251,12 +1235,12 @@
     function interpretClinicalChange(metricKey, baseline, current) {
       const cfg = CHANGE_BENCHMARKS[metricKey] || CHANGE_BENCHMARKS.ODI;
       const b = Number(baseline), c = Number(current);
-      if (isNaN(b) || isNaN(c)) return { text: '—', cls: 'text-slate-400' };
+      if (baseline === null || baseline === undefined || baseline === '' || current === null || current === undefined || current === '' || !Number.isFinite(b) || !Number.isFinite(c)) return { text: '— (بيانات غير مكتملة)', cls: 'text-slate-400' };
       const imp = Math.round((cfg.dir === 'lower' ? (b - c) : (c - b)) * 10) / 10;
       if (imp < 0) return { text: `تراجع (${imp})`, cls: 'bg-red-100 text-red-700' };
-      if (imp >= cfg.mdc && imp >= cfg.mcid) return { text: `✓ تحسن حقيقي (+${imp} ≥ MDC & MCID)`, cls: 'bg-emerald-100 text-emerald-800' };
-      if (imp >= cfg.mcid) return { text: `تحسن سريري محتمل (+${imp} ≥ MCID < MDC)`, cls: 'bg-sky-100 text-sky-800' };
-      return { text: `ضمن خطأ القياس (+${imp})`, cls: 'bg-amber-100 text-amber-800' };
+      if (imp >= cfg.mdc && imp >= cfg.mcid) return { text: `تحسن يتجاوز القيم المرجعية الأولية (+${imp} ≥ MDC & MCID)`, cls: 'bg-emerald-100 text-emerald-800' };
+      if (imp >= cfg.mcid) return { text: `تحسن يتجاوز MCID الأولي (+${imp})`, cls: 'bg-sky-100 text-sky-800' };
+      return { text: `أقل من MCID الأولي (+${imp})`, cls: 'bg-amber-100 text-amber-800' };
     }
 
     // =========================================================================
@@ -1417,18 +1401,26 @@
       if (ep.auditLog.length > 50) ep.auditLog.length = 50;
     }
 
-    function saveAll(immediate = false) {
+    async function saveAll(immediate = false) {
       const { pt } = ensureActive();
       pt.updatedAt = new Date().toISOString();
       const st = document.getElementById('save-status');
-      if (st) st.textContent = '⏳ حفظ...';
+      if (st) { st.textContent = '⏳ جارٍ الحفظ...'; st.className = 'text-amber-200 font-bold'; }
       if (saveTimer) clearTimeout(saveTimer);
       const run = async () => {
-        await dbPut('patients', pt);
-        if (st) st.textContent = '● محفوظ تلقائياً';
+        try {
+          await dbPut('patients', pt);
+          if (st) { st.textContent = '● تم الحفظ'; st.className = 'text-emerald-300 font-bold'; }
+        } catch (err) {
+          console.error('Save failed:', err);
+          if (st) { st.textContent = '⚠️ فشل الحفظ — صدّر نسخة احتياطية'; st.className = 'text-red-300 font-bold'; }
+          showToast('تعذر حفظ التغييرات. لا تغلق الصفحة قبل تصدير نسخة احتياطية.');
+        }
       };
-      if (immediate) run(); else saveTimer = setTimeout(run, 300);
+      if (immediate) return run();
+      saveTimer = setTimeout(run, 300);
     }
+
 
     // =========================================================================
     // 6. BOOTSTRAP (IMMEDIATE UI RENDER + SAFE STORAGE LOAD — ZERO HANGS)
@@ -2004,8 +1996,7 @@
       document.getElementById('dhi-grid').innerHTML = DHI_25.map((it, i) => `
         <div class="bg-slate-50 border rounded-xl p-2 flex justify-between items-center gap-1">
           <span class="font-semibold"><span class="text-[10px] bg-sky-100 px-1 rounded ml-1">${it.c}</span>${esc(it.q)}</span>
-          <div class="flex gap-1 shrink-0">${[['نعم 4', 4], ['أحياناً 2', 2], ['لا 0', 0]].map(([l, s]) => `<button onclick="setDhi(${i},${s})" class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${v.dhi[i] === s ? 'bg-tealmed text-white' : 'bg-white'}">${l}</button>`).join('')}</div>
-        </div>`).join('');
+          <div class="flex gap-1 shrink-0">${[['نعم 4', 4], ['أحياناً 2', 2], ['لا 0', 0]].map(([l, s]) => `<button onclick="setDhi(${i},${s})" class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${v.dhi[i] === s ? 'bg-tealmed text-white' : 'bg-white'}">${l}</button>`).join('')}</div>        </div>`).join('');
 
       // Sub 3: Balance & BBS-14
       const bal = ep.balance;
@@ -2159,14 +2150,14 @@
         p.total = Math.max(1, Number(document.getElementById('poc-tot').value) || 1);
         p.freq = Math.max(1, Number(document.getElementById('poc-freq').value) || 1);
         p.start = document.getElementById('poc-start').value;
-        p.baseNprs = Number(document.getElementById('poc-bn').value) || 0;
+        const bnRaw = document.getElementById('poc-bn').value; p.baseNprs = bnRaw === '' ? null : Number(bnRaw);
         p.metric = document.getElementById('poc-met').value;
         saveAll();
       }
       const att = p.sessions.filter(s => s.status === 'attended');
       const plannedEnd = addDays(p.start, Math.round((p.total - 1) * (7 / p.freq)));
       const last = att[att.length - 1];
-      const baseFunc = att.length ? att[0].func : p.baseFunc;
+      const baseFunc = att.length ? att[0].func : (p.baseFunc ?? null);
       const ch = last ? interpretClinicalChange(p.metric, baseFunc, last.func) : { text: '—', cls: 'text-slate-400' };
       document.getElementById('poc-kpis').innerHTML = `
         <div class="bg-slate-50 border rounded-xl p-2"><div class="text-slate-500">الحضور</div><div class="text-base font-extrabold text-tealmed">${att.length} / ${p.total}</div></div>
@@ -2181,8 +2172,8 @@
           <td class="p-1 border"><input type="date" value="${s.date}" onchange="ensureActive().ep.poc.sessions[${i}].date=this.value;updatePoc(false)" class="bg-transparent text-center"/></td>
           <td class="p-1 border text-[11px]">${docBadgeHtml(s.docId)}</td>
           <td class="p-1 border"><select onchange="ensureActive().ep.poc.sessions[${i}].status=this.value;updatePoc(false)" class="border rounded p-1 bg-white font-bold"><option value="attended" ${s.status === 'attended' ? 'selected' : ''}>حضر</option><option value="no_show" ${s.status === 'no_show' ? 'selected' : ''}>غياب</option></select></td>
-          <td class="p-1 border"><input type="number" min="0" max="10" value="${s.nprs}" oninput="ensureActive().ep.poc.sessions[${i}].nprs=Number(this.value);updatePoc(false)" class="w-12 text-center bg-slate-50 rounded font-bold"/></td>
-          <td class="p-1 border"><input type="number" step="0.1" value="${s.func}" oninput="ensureActive().ep.poc.sessions[${i}].func=Number(this.value);updatePoc(false)" class="w-14 text-center bg-slate-50 rounded font-bold"/></td>
+          <td class="p-1 border"><input type="number" min="0" max="10" value="${s.nprs}" oninput="ensureActive().ep.poc.sessions[${i}].nprs=this.value===''?null:Number(this.value);updatePoc(false)" class="w-12 text-center bg-slate-50 rounded font-bold"/></td>
+          <td class="p-1 border"><input type="number" step="0.1" value="${s.func}" oninput="ensureActive().ep.poc.sessions[${i}].func=this.value===''?null:Number(this.value);updatePoc(false)" class="w-14 text-center bg-slate-50 rounded font-bold"/></td>
           <td class="p-1 border"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${interp.cls}">${interp.text}</span></td>
           <td class="p-1 border"><input type="text" value="${esc(s.note)}" oninput="ensureActive().ep.poc.sessions[${i}].note=this.value;saveAll()" class="w-full min-w-[100px] bg-slate-50 rounded p-1"/></td>
           <td class="p-1 border"><button onclick="ensureActive().ep.poc.sessions.splice(${i},1);updatePoc(false)" class="text-red-600 font-bold">✕</button></td>
@@ -2231,7 +2222,7 @@
       showToast('تم تجهيز نموذج الإحالة الطارئة — اضغط حفظ التحويل');
     }
 
-    // Gold-Standard Automated Unit Test Suite (12 Verified Checks)
+    // Automated Unit Test Suite (12 Internal Checks)
     function collectVerificationTests() {
       const tests = [];
       const rSpadi = scoreSpadi([6, 6, 6, 5, 5, 5, 5, 5, 5, 5, 4, 4, 4]);
@@ -2241,7 +2232,7 @@
       tests.push({ ok: !rSpadiInv.valid, msg: `SPADI قاعدة البنود الناقصة (3/5 ألم ← غير مكتمل): ${!rSpadiInv.valid ? 'ناجح' : 'فشل'}` });
 
       const rLefs = scoreLefs([4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 1, 1, null, null, 4]);
-      tests.push({ ok: rLefs.valid && rLefs.score === 63 && rLefs.imputed === 2, msg: `LEFS التعويض الطبقي حسب فئة الصعوبة: ${rLefs.score}/80 (المتوقع 63)` });
+      tests.push({ ok: !rLefs.valid && rLefs.answered === 18 && rLefs.score === null, msg: `LEFS: منع احتساب الدرجة عند نقص البنود (18/20 غير مكتمل)` });
 
       const rDash = scoreQuickDash(Array(11).fill(3));
       tests.push({ ok: rDash.valid && rDash.score === 50, msg: `QuickDASH المعادلة القياسية: ${rDash.score}% (المتوقع 50%)` });
@@ -2263,7 +2254,7 @@
       tests.push({ ok: !xss.includes('<img') && xss.includes('&lt;img'), msg: `تعقيم XSS للبيانات السريرية: ناجح` });
 
       const ch = interpretClinicalChange('SPADI', 60, 48);
-      tests.push({ ok: ch.text.includes('≥ MCID < MDC'), msg: `الفصل بين MCID و MDC (SPADI +12%): ناجح` });
+      tests.push({ ok: ch.text.includes('MCID الأولي'), msg: `إظهار قيم MCID/MDC كمرجع أولي لا كحكم قطعي: ناجح` });
 
       const guarded = normalizeEpisode({ spine: null, plan: null, periphQ: null });
       tests.push({ ok: guarded.spine.odi.length === 10 && guarded.periphQ.spadi.length === 13, msg: `حارس سلامة البيانات الفاسدة (Null Schema Guard): ناجح` });
@@ -2380,19 +2371,49 @@
     }
 
     // Backup / Utilities
-    function exportAllDB() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ doctors, patients }, null, 2)], { type: 'application/json' })); a.download = 'PT_Clinic_V11_Backup.json'; a.click(); showToast('تم تصدير النسخة الاحتياطية'); }
+    function exportAllDB() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ doctors, patients }, null, 2)], { type: 'application/json' })); a.download = 'PT_Clinic_V12_Backup.json'; a.click(); showToast('تم تصدير النسخة الاحتياطية'); }
     function importDB(f) {
-      if (!f) return; const r = new FileReader();
-      r.onload = async e => {
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = async e => {
         try {
-          const d = JSON.parse(e.target.result);
-          for (const doc of (d.doctors || [])) await dbPut('doctors', doc);
-          for (const p of (d.patients || [])) await dbPut('patients', normalizePatient(p));
-          doctors = await dbGetAll('doctors'); patients = (await dbGetAll('patients')).map(normalizePatient);
-          renderDocSelectors(); renderRegistry(); closeModal('backup-modal'); showToast('تم الاستيراد والدمج بنجاح');
-        } catch (err) { showToast('ملف JSON غير صالح'); }
-      }; r.readAsText(f);
+          const data = JSON.parse(e.target.result);
+          if (!data || typeof data !== 'object' || Array.isArray(data) ||
+              !Array.isArray(data.doctors) || !Array.isArray(data.patients)) {
+            throw new Error('صيغة النسخة الاحتياطية غير مطابقة');
+          }
+          const validDoctors = data.doctors.every(d => d && typeof d.id === 'string' && d.id.trim() && typeof d.name === 'string');
+          const validPatients = data.patients.every(p => p && typeof p.fileId === 'string' && p.fileId.trim());
+          if (!validDoctors || !validPatients) throw new Error('توجد سجلات بلا معرّفات صحيحة');
+          const incomingDoctorIds = new Set();
+          const incomingPatientIds = new Set();
+          for (const d of data.doctors) { if (incomingDoctorIds.has(d.id)) throw new Error('معرّفات أطباء مكررة داخل الملف'); incomingDoctorIds.add(d.id); }
+          for (const p of data.patients) { if (incomingPatientIds.has(p.fileId)) throw new Error('أرقام ملفات مرضى مكررة داخل الملف'); incomingPatientIds.add(p.fileId); }
+          const existingDoctors = await dbGetAll('doctors');
+          const existingPatients = await dbGetAll('patients');
+          const collisions = data.doctors.filter(d => existingDoctors.some(x => x.id === d.id)).length +
+            data.patients.filter(p => existingPatients.some(x => x.fileId === p.fileId)).length;
+          const msg = `سيتم استيراد ${data.doctors.length} طبيب و${data.patients.length} مريض.
+` +
+            (collisions ? `تنبيه: يوجد ${collisions} تعارض مع سجلات حالية؛ الموافقة ستستبدل السجلات المطابقة بالمعرّف.
+` : '') +
+            'هل تريد المتابعة؟ يُنصح بتصدير نسخة احتياطية أولاً.';
+          if (!confirm(msg)) return;
+          for (const d of data.doctors) await dbPut('doctors', d);
+          for (const p of data.patients) await dbPut('patients', normalizePatient(p));
+          doctors = await dbGetAll('doctors');
+          patients = (await dbGetAll('patients')).map(normalizePatient);
+          renderDocSelectors(); renderRegistry(); closeModal('backup-modal');
+          showToast('اكتمل الاستيراد بعد التحقق من بنية الملف');
+        } catch (err) {
+          console.error('Import failed:', err);
+          showToast(`تعذر الاستيراد: ${err.message || 'ملف غير صالح'}`);
+        }
+      };
+      reader.onerror = () => showToast('تعذرت قراءة ملف النسخة الاحتياطية');
+      reader.readAsText(f);
     }
+
     function copyReport() { const ta = document.createElement('textarea'); ta.value = document.getElementById('report-container').innerText; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); showToast('تم نسخ التقرير'); } catch (e) {} document.body.removeChild(ta); }
     function openModal(id) { const m = document.getElementById(id); if (m) { m.classList.remove('hidden'); m.classList.add('flex'); } }
     function closeModal(id) { const m = document.getElementById(id); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } }
