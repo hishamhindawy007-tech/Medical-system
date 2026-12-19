@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>نظام الإدارة والتقييم السريري للعلاج الطبيعي والتأهيل — V11 المدقّق</title>
+  <title>نظام الإدارة والتقييم السريري للعلاج الطبيعي والتأهيل — V12 Professional</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -163,7 +163,7 @@
         <div>
           <div class="flex items-center gap-1.5">
             <span class="text-xs sm:text-sm font-extrabold">نظام الإدارة والتقييم السريري للعلاج الطبيعي</span>
-            <span class="text-[10px] bg-teal-400/20 text-teal-200 border border-teal-400/40 px-1.5 py-0.5 rounded-full font-bold">V11.4 Beta</span>
+            <span class="text-[10px] bg-teal-400/20 text-teal-200 border border-teal-400/40 px-1.5 py-0.5 rounded-full font-bold">V12 Professional</span>
           </div>
           <div class="flex items-center gap-1.5 mt-0.5 text-[11px]">
             <span class="text-slate-300">الطبيب:</span>
@@ -772,7 +772,7 @@
         <div class="flex flex-wrap justify-between items-center gap-2">
           <div>
             <h2 class="text-base font-extrabold text-navy">7. متابعة الجلسات ومقارنة التطور (Baseline vs Follow-up &amp; MCID/MDC)</h2>
-            <p class="text-[11px] text-slate-500">تمييز دقيق بين MCID (التغير المهم للمريض) و MDC (التغير الذي يتجاوز خطأ القياس)</p>
+            <p class="text-[11px] text-slate-500">مقارنة استرشادية فقط؛ قيم MCID/MDC أولية وقد تختلف باختلاف التشخيص والسكان وطريقة القياس، ويجب الرجوع إلى مصدر مناسب للحالة.</p>
           </div>
           <div class="flex gap-1.5">
             <button onclick="addSession('attended')" class="px-3 py-1.5 rounded-xl bg-tealmed text-white font-extrabold">+ جلسة حضور</button>
@@ -818,7 +818,7 @@
         <div class="flex flex-wrap justify-between items-center gap-2">
           <div>
             <h3 class="text-sm font-extrabold text-navy">🧪 اختبارات التحقق البرمجي والسيكومتري المدمجة (Automated Unit Tests &amp; QA)</h3>
-            <p class="text-[11px] text-slate-500">يتحقق تلقائياً بحالات مرجعية معروفة من: SPADI (50/50)، LEFS (تعويض طبقي)، QuickDASH، KOOS-JR، LSI، HINTS+، وXSS</p>
+            <p class="text-[11px] text-slate-500">اختبارات برمجية داخلية للمعادلات والحالات الحدّية؛ لا تُعد بديلاً عن التحقق السريري الخارجي أو مراجعة المراجع العلمية.</p>
           </div>
           <button onclick="runPsychometricUnitTests()" class="px-4 py-2 rounded-xl bg-navy text-white font-extrabold">▶ تشغيل اختبارات التحقق الآن</button>
         </div>
@@ -2095,8 +2095,8 @@
       const { pt, ep } = ensureActive(), pl = ep.plan;
       updateContextStrip();
       const conflicts = [];
-      MODS_CAT.forEach(m => { if (pl.mods[m.id]?.active && m.conflict && pt.chronic.includes(m.conflict)) conflicts.push(`⚠️ تعارض: «${m.name}» مع «${m.conflict}»!`); });
-      MAN_CAT.forEach(m => { if (pl.man[m.id]?.active && m.conflict && pt.chronic.includes(m.conflict)) conflicts.push(`⚠️ تعارض: «${m.name}» مع «${m.conflict}»!`); });
+      MODS_CAT.forEach(m => { if (pl.mods[m.id]?.active && m.conflict && pt.chronic.includes(m.conflict)) conflicts.push(`⚠️ تنبيه فحص سريري: «${m.name}» مع «${m.conflict}» — راجع نوع الجهاز/شدة الخطر/موضع التطبيق قبل اتخاذ القرار.`); });
+      MAN_CAT.forEach(m => { if (pl.man[m.id]?.active && m.conflict && pt.chronic.includes(m.conflict)) conflicts.push(`⚠️ تنبيه فحص سريري: «${m.name}» مع «${m.conflict}» — راجع نوع الجهاز/شدة الخطر/موضع التطبيق قبل اتخاذ القرار.`); });
       const ca = document.getElementById('plan-conflict-alert'); ca.innerHTML = conflicts.join('<br/>'); ca.classList.toggle('hidden', !conflicts.length);
 
       document.getElementById('plan-mods-box').innerHTML = MODS_CAT.map(m => {
